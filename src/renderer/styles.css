@@ -1560,6 +1560,168 @@ body.resize-drag * {
   font-size: 13px;
 }
 
+/* The repository placeholder: a spinner, the label that says what is being
+   read, and rows that shimmer in place of the lists that will arrive. */
+.repository-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--text-dim);
+  font-size: 13px;
+  animation: repository-loading-in 180ms ease-out;
+}
+
+.repository-loading--sidebar {
+  gap: 12px;
+  padding: 14px;
+}
+
+.repository-loading--workarea {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.repository-loading__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.repository-loading--workarea .repository-loading__status {
+  flex-direction: column;
+  gap: 12px;
+}
+
+.repository-loading__spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: repository-spin 700ms linear infinite;
+}
+
+.repository-loading--workarea .repository-loading__spinner {
+  width: 26px;
+  height: 26px;
+}
+
+.repository-loading__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repository-loading__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.repository-loading--workarea .repository-loading__skeleton {
+  width: min(100%, 420px);
+  gap: 10px;
+}
+
+.repository-loading__row {
+  height: 18px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--control) 25%,
+    var(--surface-hover) 50%,
+    var(--control) 75%
+  );
+  background-size: 200% 100%;
+  animation: repository-shimmer 1.4s ease-in-out infinite;
+}
+
+.repository-loading--sidebar .repository-loading__row:nth-child(1) {
+  width: 86%;
+}
+
+.repository-loading--sidebar .repository-loading__row:nth-child(2) {
+  width: 62%;
+}
+
+.repository-loading--sidebar .repository-loading__row:nth-child(3) {
+  width: 74%;
+}
+
+.repository-loading--sidebar .repository-loading__row:nth-child(4) {
+  width: 50%;
+}
+
+.repository-loading--sidebar .repository-loading__row:nth-child(5) {
+  width: 68%;
+}
+
+.repository-loading--sidebar .repository-loading__row:nth-child(6) {
+  width: 58%;
+}
+
+.repository-loading--workarea .repository-loading__row {
+  height: 12px;
+}
+
+.repository-loading--workarea .repository-loading__row:nth-child(1) {
+  width: 46%;
+}
+
+.repository-loading--workarea .repository-loading__row:nth-child(2) {
+  width: 78%;
+}
+
+.repository-loading--workarea .repository-loading__row:nth-child(3) {
+  width: 62%;
+}
+
+.repository-loading--workarea .repository-loading__row:nth-child(4) {
+  width: 34%;
+}
+
+@keyframes repository-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes repository-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes repository-loading-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .repository-loading,
+  .repository-loading__spinner,
+  .repository-loading__row {
+    animation: none;
+  }
+
+  .repository-loading__row {
+    background: var(--control);
+  }
+}
+
 .button {
   display: inline-flex;
   align-items: center;
@@ -2005,6 +2167,25 @@ body.resize-drag * {
   margin-left: 21px;
   padding-left: 7px;
   border-left: 1px solid var(--border);
+}
+
+/* A deep folder tree can leave a long name no room in the sidebar. Let the tree
+   scroll sideways instead of cutting the name off, so every row stays readable. */
+.changes__tree {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.changes__tree .changes__item {
+  width: max-content;
+  min-width: 100%;
+}
+
+.changes__tree .changes__name,
+.changes__tree .changes__folder-name {
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .changes__entry-action {

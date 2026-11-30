@@ -4,6 +4,16 @@ All notable changes to Seam are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Moving between open repository tabs shows each tab's last screen at once
+  instead of reading the repository again. A status read and the usual silent
+  fetch run behind it, and the lists, graph and open file are replaced when they
+  finish. The fetch interval is kept per repository, so bouncing between tabs no
+  longer fetches the same remote again.
+
 ## [0.6.0] - 2026-11-27
 
 ### Added

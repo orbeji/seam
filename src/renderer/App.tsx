@@ -68,11 +68,12 @@ import MergeEditor from './merge/MergeEditor'
 import { splitPath } from './paths'
 import PushDialog, { type PushChoice } from './push/PushDialog'
 import { followResizeDrag } from './resize-drag'
-import { autoFetchDue, type LastFetch } from './shell/auto-fetch'
+import { autoFetchDue } from './shell/auto-fetch'
 import BranchDialog from './shell/BranchDialog'
 import CloneDialog from './shell/CloneDialog'
 import GitRequired from './shell/GitRequired'
 import RepositoryTabs from './shell/RepositoryTabs'
+import { RepositoryCache } from './shell/repository-cache'
 import TopBar from './shell/TopBar'
 import SettingsPanel from './shell/SettingsPanel'
 import WorktreeCreateDialog from './worktree/WorktreeCreateDialog'
@@ -112,6 +113,30 @@ interface Selection {
   path: string
   from: FileVersionSource
   to: FileVersionSource
+}
+
+/** The files one commit changed, as the sidebar reads them. */
+interface CommitChangesView {
+  readonly oid: string
+  readonly data: CommitChanges | null
+  readonly error: string | null
+}
+
+/**
+ * What a tab shows while another repository is in front. It is the state that
+ * takes a Git read to build, so recalling it makes moving back to the tab
+ * instant; the read that follows replaces it when it finishes.
+ */
+interface CachedRepository {
+  readonly snapshot: RepositorySnapshot
+  readonly history: HistoryView | null
+  readonly historyExpanded: boolean
+  readonly selected: Selection | null
+  readonly selectedCommit: HistoryCommit | null
+  readonly commitChanges: CommitChangesView | null
+  readonly selectedCommitPath: string | null
+  /** The box's draft, left empty while Amend shows the last commit's message. */
+  readonly commitMessage: string
 }
 
 /** The files a section shows, paired with the versions their rows compare. */
@@ -282,6 +307,39 @@ function SyncToast({
   )
 }
 
+/**
+ * The placeholder shown while a repository is read. A spinner and a handful of
+ * shimmering rows stand in for the changes list and the work area, so a large
+ * repository feels like it is filling in instead of leaving a blank panel.
+ */
+function RepositoryLoading({
+  variant,
+  label
+}: {
+  readonly variant: 'sidebar' | 'workarea'
+  readonly label: string
+}) {
+  const rows = variant === 'sidebar' ? 6 : 4
+  return (
+    <div
+      className={`repository-loading repository-loading--${variant}`}
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className="repository-loading__status">
+        <span className="repository-loading__spinner" aria-hidden="true" />
+        <span className="repository-loading__label">{label}</span>
+      </div>
+      <div className="repository-loading__skeleton" aria-hidden="true">
+        {Array.from({ length: rows }, (_, index) => (
+          <span key={index} className="repository-loading__row" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
   const { t, i18n } = useTranslation()
   const [view, setView] = useState<View>({ state: 'idle' })
@@ -396,11 +454,7 @@ export default function App() {
   // is showing. The graph stays selected on this commit.
   const [selectedCommit, setSelectedCommit] = useState<HistoryCommit | null>(null)
   // The files the selected commit changed, read when the commit is selected.
-  const [commitChanges, setCommitChanges] = useState<{
-    readonly oid: string
-    readonly data: CommitChanges | null
-    readonly error: string | null
-  } | null>(null)
+  const [commitChanges, setCommitChanges] = useState<CommitChangesView | null>(null)
   // The file of the selected commit open in the work area.
   const [selectedCommitPath, setSelectedCommitPath] = useState<string | null>(null)
   // The commit file's language and hunk counts, for the status bar.
@@ -428,10 +482,13 @@ export default function App() {
   const pushAfterCommit = useRef(false)
   // Whether a fetch or a pull is running, so their buttons wait too.
   const [syncBusy, setSyncBusy] = useState(false)
-  // The last fetch Seam ran or saw, so focusing the window does not fetch the
-  // same repository again before the interval has passed.
-  const lastFetch = useRef<LastFetch | null>(null)
-  const autoFetching = useRef(false)
+  // The last fetch Seam ran or saw for each repository, so focusing the window
+  // or moving between tabs does not fetch the same one again before its own
+  // interval has passed.
+  const lastFetch = useRef(new Map<string, number>())
+  // The repositories with a silent fetch in flight. It is a set because a fetch
+  // can still be running for a tab the user has already left.
+  const autoFetching = useRef(new Set<string>())
   // The popup that follows a running fetch, pull, commit or push: a spinner
   // while Git works, a brief success, or a failure that stays until dismissed.
   const [syncNotice, setSyncNotice] = useState<{
@@ -525,6 +582,9 @@ export default function App() {
   // The operation in the latest snapshot, for a dialog that opens before its
   // own list has been read.
   const operationRef = useRef<GitOperation | null>(null)
+  // What each open tab last showed, so moving back to it does not read the
+  // whole repository again. Closing a tab forgets its entry.
+  const repositoryCache = useRef(new RepositoryCache<CachedRepository>())
 
   /** Drops everything that belonged to the repository that was showing. */
   const resetRepositoryState = useCallback(() => {
@@ -557,6 +617,7 @@ export default function App() {
     setCommitChanges(null)
     setSelectedCommitPath(null)
     setCommitFileInfo(null)
+    setFileInfo(null)
     // The old repository's branches never leak into the new one's menu.
     setBranches(null)
     setBranchesError(null)
@@ -598,7 +659,27 @@ export default function App() {
       setActiveRepo(repo)
       setOpenRepos((current) => (current.includes(repo) ? current : [...current, repo]))
       setClosedRepos((current) => current.filter((entry) => entry !== repo))
-      setView({ state: 'loading' })
+
+      // A tab that has been read before comes back exactly as it was left: the
+      // lists, the graph and the open file are on screen before Git runs again.
+      // Only a repository read for the first time shows the loading skeleton.
+      // The read below and the silent fetch then replace this state when they
+      // finish, without ever flashing a spinner over the cached one.
+      const cached = repositoryCache.current.recall(repo)
+      if (cached === undefined) {
+        setView({ state: 'loading' })
+      } else {
+        operationRef.current = cached.snapshot.operation
+        setView({ state: 'ready', snapshot: cached.snapshot })
+        setHistoryView(cached.history)
+        setHistoryExpanded(cached.historyExpanded)
+        setSelected(cached.selected)
+        setSelectedCommit(cached.selectedCommit)
+        setCommitChanges(cached.commitChanges)
+        setSelectedCommitPath(cached.selectedCommitPath)
+        setCommitMessage(cached.commitMessage)
+      }
+
       const request = statusRequest.current + 1
       statusRequest.current = request
       const result = await window.seam.readRepositoryStatus(repo)
@@ -606,8 +687,13 @@ export default function App() {
       if (result.ok) {
         operationRef.current = result.value.operation
         setView({ state: 'ready', snapshot: result.value })
-      } else {
+      } else if (cached === undefined || result.code === 'not-a-repository') {
+        // A transient failure of a tab that already had a screen is left for
+        // the next refresh to fix, the same way a silent refresh ignores it. A
+        // folder that is no longer a repository is different: the cached
+        // screen would be a lie, so the error replaces it for good.
         operationRef.current = null
+        if (cached !== undefined) repositoryCache.current.forget(repo)
         setView({ state: 'error', code: result.code, message: result.message })
       }
     },
@@ -621,6 +707,9 @@ export default function App() {
       const remaining = openRepos.filter((entry) => entry !== repo)
       setOpenRepos(remaining)
       setClosedRepos((current) => [repo, ...current.filter((entry) => entry !== repo)])
+      // A closed tab starts from scratch when it is reopened, so a repository
+      // changed from a terminal is not shown from a stale cache.
+      repositoryCache.current.forget(repo)
       if (repo !== activeRepo) return
 
       const neighbour = remaining[index] ?? remaining[index - 1] ?? null
@@ -752,25 +841,54 @@ export default function App() {
     }
   }, [])
 
+  // Keeps each tab's last screen after every render, so the cache always holds
+  // exactly what the user was looking at when they moved away.
+  useEffect(() => {
+    if (activeRepo === null || view.state !== 'ready') return
+    if (view.snapshot.repo !== activeRepo) return
+    repositoryCache.current.remember(activeRepo, {
+      snapshot: view.snapshot,
+      history: historyView?.state === 'ready' ? historyView : null,
+      historyExpanded,
+      selected,
+      selectedCommit,
+      commitChanges,
+      selectedCommitPath,
+      commitMessage: amend ? '' : commitMessage
+    })
+  }, [
+    activeRepo,
+    view,
+    historyView,
+    historyExpanded,
+    selected,
+    selectedCommit,
+    commitChanges,
+    selectedCommitPath,
+    commitMessage,
+    amend
+  ])
+
   /**
    * Fetches without being asked, so the Pull badge knows what the upstream has.
    * The count of commits behind it is only as fresh as the last fetch, while
    * the Push count reads local commits and needs no network. It runs when a
    * repository opens and when the window regains focus, at most once per
-   * interval; a failure stays silent because the Fetch button reports it.
+   * interval and per repository; a failure stays silent because the Fetch
+   * button reports it.
    */
   const autoFetch = useCallback(async () => {
     const repo = repoRef.current
-    if (repo === null || autoFetching.current) return
+    if (repo === null || autoFetching.current.has(repo)) return
     const now = Date.now()
     if (!autoFetchDue(lastFetch.current, repo, now)) return
-    autoFetching.current = true
-    lastFetch.current = { repo, at: now }
+    autoFetching.current.add(repo)
+    lastFetch.current.set(repo, now)
     try {
       const result = await window.seam.fetchRemotes(repo)
       if (result.ok && repoRef.current === repo) await refresh()
     } finally {
-      autoFetching.current = false
+      autoFetching.current.delete(repo)
     }
   }, [refresh])
 
@@ -1623,7 +1741,7 @@ export default function App() {
   const fetchRemotes = useCallback(async () => {
     const repo = repoRef.current
     if (repo === null) return
-    lastFetch.current = { repo, at: Date.now() }
+    lastFetch.current.set(repo, Date.now())
     setSyncBusy(true)
     showSyncNotice('busy', t('topbar.sync.fetching'))
     try {
@@ -1644,7 +1762,7 @@ export default function App() {
   const pullFromUpstream = useCallback(async () => {
     const repo = repoRef.current
     if (repo === null) return
-    lastFetch.current = { repo, at: Date.now() }
+    lastFetch.current.set(repo, Date.now())
     setSyncBusy(true)
     showSyncNotice('busy', t('topbar.sync.pulling'))
     try {
@@ -2917,7 +3035,7 @@ export default function App() {
       case 'idle':
         return <p className="panel__empty">{t('changes.empty')}</p>
       case 'loading':
-        return <p className="panel__empty">{t('changes.loading')}</p>
+        return <RepositoryLoading variant="sidebar" label={t('changes.loading')} />
       case 'error':
         return (
           <div className="app__error" role="alert">
@@ -2969,12 +3087,11 @@ export default function App() {
         </div>
       )
     }
-    if (view.state === 'idle' || view.state === 'loading') {
-      return (
-        <p className="workarea__empty">
-          {t(view.state === 'idle' ? 'changes.empty' : 'changes.loading')}
-        </p>
-      )
+    if (view.state === 'idle') {
+      return <p className="workarea__empty">{t('changes.empty')}</p>
+    }
+    if (view.state === 'loading') {
+      return <RepositoryLoading variant="workarea" label={t('changes.loading')} />
     }
     if (selectedCommit !== null) {
       if (selectedCommitFile === null) {
