@@ -4,6 +4,36 @@ All notable changes to Seam are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-01
+
+### Added
+
+- The commit box folds away from its own heading, so a long list of changed
+  files can use the whole sidebar. Its draft stays in place and a slim strip at
+  the bottom brings the box back.
+- A thin line sweeps across the top of the window while a repository's status
+  is being read, so a refresh from the watcher, the toolbar or an operation is
+  visible from anywhere. Overlapping reads keep it up until the last one ends.
+- The folder tree of the changes list scrolls sideways with a visible
+  horizontal bar when a deep path does not fit, instead of cutting the names
+  off.
+
+### Changed
+
+- The folder tree is more compact, with shorter rows, smaller badges and a
+  narrower indent, so more files fit in the sidebar.
+- The folder-view toggle sits a little apart from the file count and shares its
+  line, instead of being pressed against the number.
+
+### Fixed
+
+- The right-click menus of a changed file, a local branch and a conflict region
+  open on WSLg again when the session reports the right button through the
+  `buttons` bitmask instead of `button`. The same check keeps a secondary press
+  from closing the menu it just opened.
+- A spurious window blur no longer hides the file menu the press just opened;
+  the menu closes only if the window really lost focus.
+
 ## [0.7.0] - 2026-11-30
 
 ### Changed
