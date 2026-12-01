@@ -34,6 +34,8 @@ interface CommitBoxProps {
   readonly history: readonly string[]
   /** Puts a previous message back in the box. */
   readonly onPickHistory: (message: string) => void
+  /** Folds the box away so the file lists get the whole sidebar. */
+  readonly onCollapse: () => void
 }
 
 /**
@@ -57,7 +59,8 @@ export default function CommitBox({
   busy,
   output,
   history,
-  onPickHistory
+  onPickHistory,
+  onCollapse
 }: CommitBoxProps) {
   const { t } = useTranslation()
   const availability = commitAvailability({ staged, conflicts, operation, amend })
@@ -70,30 +73,57 @@ export default function CommitBox({
         <label className="commit__label" htmlFor="commit-message">
           {t('commit.message.label')}
         </label>
-        {history.length > 0 && (
+        <div className="commit__heading-actions">
+          {history.length > 0 && (
+            <button
+              type="button"
+              className="commit__history-summary"
+              data-testid="commit-history"
+              aria-expanded={historyOpen}
+              onClick={() => setHistoryOpen((open) => !open)}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="6" cy="6" r="4.5" />
+                <path d="M6 3.5V6l1.8 1.1" />
+              </svg>
+              {t('commit.history')}
+            </button>
+          )}
           <button
             type="button"
-            className="commit__history-summary"
-            data-testid="commit-history"
-            aria-expanded={historyOpen}
-            onClick={() => setHistoryOpen((open) => !open)}
+            className="icon-button commit__collapse"
+            data-testid="commit-toggle"
+            aria-expanded="true"
+            aria-controls="sidebar-commit"
+            aria-label={t('changes.commit.collapse')}
+            title={t('changes.commit.collapse')}
+            onClick={onCollapse}
           >
             <svg
-              width="12"
-              height="12"
-              viewBox="0 0 12 12"
+              width="13"
+              height="13"
+              viewBox="0 0 14 14"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.4"
               strokeLinecap="round"
+              strokeLinejoin="round"
               aria-hidden="true"
             >
-              <circle cx="6" cy="6" r="4.5" />
-              <path d="M6 3.5V6l1.8 1.1" />
+              <path d="M4 5l3 3 3-3" />
+              <path d="M3 12h8" />
             </svg>
-            {t('commit.history')}
           </button>
-        )}
+        </div>
       </div>
 
       {historyOpen && (

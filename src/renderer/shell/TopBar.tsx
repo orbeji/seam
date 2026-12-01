@@ -308,7 +308,7 @@ export default function TopBar({
   useEffect(() => {
     if (!branchMenuOpen) return
     const close = (event: MouseEvent): void => {
-      if (event.button !== 0) return
+      if (isSecondaryPress(event) || event.button !== 0) return
       if (branchMenuRef.current !== null && !branchMenuRef.current.contains(event.target as Node)) {
         setBranchMenuOpen(false)
         setContext(null)
@@ -333,7 +333,9 @@ export default function TopBar({
     if (context === null) return
     const close = (event: MouseEvent): void => {
       // A secondary press belongs to the row's own menu, not to this close.
-      if (event.button !== 0) return
+      // The check also covers the WSLg press whose `button` says 0 while its
+      // `buttons` bitmask marks the right button.
+      if (isSecondaryPress(event) || event.button !== 0) return
       if (contextRef.current !== null && !contextRef.current.contains(event.target as Node)) {
         setContext(null)
       }

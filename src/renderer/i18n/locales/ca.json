@@ -188,6 +188,10 @@
       "expand": "Desplega la carpeta",
       "collapse": "Plega la carpeta"
     },
+    "commit": {
+      "collapse": "Amaga el quadre de commit",
+      "expand": "Mostra el quadre de commit"
+    },
     "operation": {
       "merge": "Merge en curs",
       "cherry-pick": "Cherry-pick en curs",

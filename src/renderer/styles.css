@@ -332,6 +332,50 @@ textarea {
   background: var(--bg);
 }
 
+/* The window-wide activity line: a thin accent bar that sweeps across the top
+   while a repository status is being read. It is fixed, so a refresh from the
+   watcher or the toolbar is visible wherever the user is looking, and it takes
+   no room from the lists. */
+.app__activity {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.app__activity::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--accent) 35%,
+    var(--accent-hover) 65%,
+    transparent
+  );
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: app-activity 1.1s ease-in-out infinite;
+}
+
+@keyframes app-activity {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(365%);
+  }
+}
+
 .icon-button {
   display: inline-flex;
   align-items: center;
@@ -1405,13 +1449,16 @@ body.resize-drag * {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .sidebar__heading-close,
 .sidebar__view-toggle {
   width: 22px;
   height: 22px;
+}
+
+.sidebar__heading-close {
   margin-right: -4px;
 }
 
@@ -1421,6 +1468,9 @@ body.resize-drag * {
 }
 
 .sidebar__count {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
   color: var(--text-dim);
   font-weight: 400;
 }
@@ -1440,6 +1490,37 @@ body.resize-drag * {
   padding: 12px 14px 14px;
   background: var(--bar);
   border-top: 1px solid var(--border);
+}
+
+/* The slim strip left behind when the commit box is folded away. It keeps the
+   way back visible without taking the room the file lists need. */
+.sidebar__commit-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: var(--bar);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar__commit-bar:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.sidebar__commit-bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .workarea {
@@ -1713,12 +1794,18 @@ body.resize-drag * {
 @media (prefers-reduced-motion: reduce) {
   .repository-loading,
   .repository-loading__spinner,
-  .repository-loading__row {
+  .repository-loading__row,
+  .app__activity::after {
     animation: none;
   }
 
   .repository-loading__row {
     background: var(--control);
+  }
+
+  .app__activity::after {
+    width: 100%;
+    opacity: 0.55;
   }
 }
 
@@ -2141,7 +2228,8 @@ body.resize-drag * {
 }
 
 /* The optional folder tree. A folder is a row of its own, and its children are
-   indented under a thin guide so a deep path stays easy to follow. */
+   indented under a thin guide so a deep path stays easy to follow. The tree is
+   denser than the flat list, since its folders already group the rows. */
 .changes__item--folder {
   height: 26px;
 }
@@ -2164,22 +2252,67 @@ body.resize-drag * {
 }
 
 .changes__tree-children {
-  margin-left: 21px;
-  padding-left: 7px;
+  margin-left: 14px;
+  padding-left: 5px;
   border-left: 1px solid var(--border);
 }
 
 /* A deep folder tree can leave a long name no room in the sidebar. Let the tree
-   scroll sideways instead of cutting the name off, so every row stays readable. */
+   scroll sideways instead of cutting the name off, so every row stays readable.
+   The bar is styled explicitly because Chromium hides overlay scrollbars until
+   the pointer is over them, which left no hint that the tree could scroll. */
 .changes__tree {
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: thin;
+}
+
+.changes__tree::-webkit-scrollbar {
+  height: 10px;
+}
+
+.changes__tree::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.changes__tree::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-dim) 60%, transparent);
+  background-clip: padding-box;
+}
+
+.changes__tree::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-muted) 80%, transparent);
+  background-clip: padding-box;
 }
 
 .changes__tree .changes__item {
   width: max-content;
   min-width: 100%;
+  height: 24px;
+  font-size: 12.5px;
+}
+
+.changes__tree .changes__item--folder {
+  height: 22px;
+}
+
+.changes__tree .changes__entry {
+  gap: 6px;
+  padding: 0 4px 0 10px;
+}
+
+.changes__tree .changes__badge {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  font-size: 10px;
+}
+
+.changes__tree .changes__entry-action {
+  width: 22px;
+  height: 22px;
+  margin-right: 2px;
 }
 
 .changes__tree .changes__name,
@@ -2274,6 +2407,18 @@ body.resize-drag * {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.commit__heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.commit__collapse {
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
 }
 
 .commit__label {

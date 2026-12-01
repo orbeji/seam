@@ -214,8 +214,11 @@ function Section({
   useEffect(() => {
     if (menu === null) return
     const close = (event: MouseEvent): void => {
-      // The row that opens its own menu takes this press; a left click closes.
-      if (event.button !== 0) return
+      // The row that opens its own menu takes this press; only a left click
+      // closes. The secondary check catches the WSLg press whose `button` says
+      // 0 but whose `buttons` bitmask still marks the right button, so the menu
+      // is not closed by the same gesture that opened it.
+      if (isSecondaryPress(event) || event.button !== 0) return
       const target = event.target
       if (target instanceof Element && target.closest('.changes__context-menu')) return
       setMenu(null)
@@ -223,14 +226,33 @@ function Section({
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') setMenu(null)
     }
-    const onBlur = (): void => setMenu(null)
+    // WSLg can report a blur while the window still holds focus. Give focus a
+    // moment to settle and close only if it really left, so a spurious blur
+    // does not hide the menu the press just opened.
+    let blurTimer: ReturnType<typeof setTimeout> | null = null
+    const onBlur = (): void => {
+      if (blurTimer !== null) clearTimeout(blurTimer)
+      blurTimer = setTimeout(() => {
+        blurTimer = null
+        if (!document.hasFocus()) setMenu(null)
+      }, 120)
+    }
+    const onFocus = (): void => {
+      if (blurTimer !== null) {
+        clearTimeout(blurTimer)
+        blurTimer = null
+      }
+    }
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', onKey)
     window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
     return () => {
       window.removeEventListener('mousedown', close)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+      if (blurTimer !== null) clearTimeout(blurTimer)
     }
   }, [menu])
 

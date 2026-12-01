@@ -343,6 +343,10 @@ function RepositoryLoading({
 export default function App() {
   const { t, i18n } = useTranslation()
   const [view, setView] = useState<View>({ state: 'idle' })
+  // The number of repository status reads in flight. The window-wide activity
+  // line stays up while any of them runs, so a refresh from the watcher, the
+  // toolbar or another operation is visible from anywhere in the window.
+  const [statusReads, setStatusReads] = useState(0)
   // Whether Seam may start: it waits for the Git check, then blocks on a help
   // screen when the system has no usable Git.
   const [gitGate, setGitGate] = useState<GitGate>({ state: 'checking' })
@@ -358,6 +362,10 @@ export default function App() {
   // How the working tree's file lists group their rows: a flat list by default,
   // or the folder tree the heading's toggle asks for.
   const [changesLayout, setChangesLayout] = useState<ChangesLayout>('flat')
+  // Whether the commit box is folded away, so the file lists can use the whole
+  // sidebar height. Its toggle sits in the box itself, and a slim strip at the
+  // bottom brings it back without leaving the file lists without a way out.
+  const [commitCollapsed, setCommitCollapsed] = useState(false)
   // The open file's language and hunk counts, reported by the viewer for the
   // status bar. It is null whenever no file is open.
   const [fileInfo, setFileInfo] = useState<DiffInfo | null>(null)
@@ -651,6 +659,20 @@ export default function App() {
     conflictsOpenedFor.current = null
   }, [])
 
+  /**
+   * Reads a repository's status while keeping the window-wide activity line up.
+   * The counter tolerates overlapping reads, so a stale one that finishes after
+   * a newer one still leaves the line in the right state.
+   */
+  const readStatus = useCallback(async (repo: string) => {
+    setStatusReads((count) => count + 1)
+    try {
+      return await window.seam.readRepositoryStatus(repo)
+    } finally {
+      setStatusReads((count) => Math.max(0, count - 1))
+    }
+  }, [])
+
   const open = useCallback(
     async (repo: string) => {
       resetRepositoryState()
@@ -682,7 +704,7 @@ export default function App() {
 
       const request = statusRequest.current + 1
       statusRequest.current = request
-      const result = await window.seam.readRepositoryStatus(repo)
+      const result = await readStatus(repo)
       if (request !== statusRequest.current) return
       if (result.ok) {
         operationRef.current = result.value.operation
@@ -697,7 +719,7 @@ export default function App() {
         setView({ state: 'error', code: result.code, message: result.message })
       }
     },
-    [resetRepositoryState]
+    [resetRepositoryState, readStatus]
   )
 
   /** Closes a tab, moving to a neighbour and keeping the repository reopenable. */
@@ -833,13 +855,13 @@ export default function App() {
     const request = refreshRequest.current + 1
     refreshRequest.current = request
     const status = statusRequest.current
-    const result = await window.seam.readRepositoryStatus(repo)
+    const result = await readStatus(repo)
     if (request !== refreshRequest.current || status !== statusRequest.current) return
     if (result.ok) {
       operationRef.current = result.value.operation
       setView({ state: 'ready', snapshot: result.value })
     }
-  }, [])
+  }, [readStatus])
 
   // Keeps each tab's last screen after every render, so the cache always holds
   // exactly what the user was looking at when they moved away.
@@ -2597,6 +2619,9 @@ export default function App() {
 
   return (
     <div className="app">
+      {statusReads > 0 && (
+        <div className="app__activity" role="progressbar" aria-label={t('changes.loading')} />
+      )}
       <RepositoryTabs
         open={openRepos}
         active={activeRepo}
@@ -2777,32 +2802,65 @@ export default function App() {
               <div className="sidebar__scroll">{renderSidebar()}</div>
 
               {currentRepo !== null && (
-                <div className="sidebar__commit">
-                  <CommitBox
-                    value={commitMessage}
-                    onChange={writeMessage}
-                    amend={amend}
-                    onAmendChange={(next) => void changeAmend(next)}
-                    canAmend={canAmend && operation === null}
-                    head={head}
-                    staged={staged}
-                    conflicts={conflicts}
-                    operation={operation}
-                    onCommit={() => {
-                      pushAfterCommit.current = false
-                      void commit()
-                    }}
-                    onCommitAndPush={() => {
-                      pushAfterCommit.current = true
-                      void commit()
-                    }}
-                    onCancel={cancelCommit}
-                    busy={committing}
-                    output={commitOutput}
-                    history={commitHistory}
-                    onPickHistory={writeMessage}
-                  />
-                </div>
+                <>
+                  <div className="sidebar__commit" id="sidebar-commit" hidden={commitCollapsed}>
+                    {!commitCollapsed && (
+                      <CommitBox
+                        value={commitMessage}
+                        onChange={writeMessage}
+                        amend={amend}
+                        onAmendChange={(next) => void changeAmend(next)}
+                        canAmend={canAmend && operation === null}
+                        head={head}
+                        staged={staged}
+                        conflicts={conflicts}
+                        operation={operation}
+                        onCommit={() => {
+                          pushAfterCommit.current = false
+                          void commit()
+                        }}
+                        onCommitAndPush={() => {
+                          pushAfterCommit.current = true
+                          void commit()
+                        }}
+                        onCancel={cancelCommit}
+                        busy={committing}
+                        output={commitOutput}
+                        history={commitHistory}
+                        onPickHistory={writeMessage}
+                        onCollapse={() => setCommitCollapsed(true)}
+                      />
+                    )}
+                  </div>
+                  {commitCollapsed && (
+                    <button
+                      type="button"
+                      className="sidebar__commit-bar"
+                      data-testid="commit-toggle"
+                      aria-expanded="false"
+                      aria-controls="sidebar-commit"
+                      aria-label={t('changes.commit.expand')}
+                      title={t('changes.commit.expand')}
+                      onClick={() => setCommitCollapsed(false)}
+                    >
+                      <span>{t('commit.message.label')}</span>
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 14 14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M4 9l3-3 3 3" />
+                        <path d="M3 12h8" />
+                      </svg>
+                    </button>
+                  )}
+                </>
               )}
             </>
           ) : (

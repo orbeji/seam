@@ -224,6 +224,10 @@
       "expand": "Expandir carpeta",
       "collapse": "Contraer carpeta"
     },
+    "commit": {
+      "collapse": "Ocultar el cuadro de commit",
+      "expand": "Mostrar el cuadro de commit"
+    },
     "operation": {
       "merge": "Merge en curso",
       "cherry-pick": "Cherry-pick en curso",

@@ -224,6 +224,10 @@
       "expand": "Expand folder",
       "collapse": "Collapse folder"
     },
+    "commit": {
+      "collapse": "Hide commit box",
+      "expand": "Show commit box"
+    },
     "operation": {
       "merge": "Merge in progress",
       "cherry-pick": "Cherry-pick in progress",

@@ -428,8 +428,10 @@ export default function MergeEditor({ repo, path, onExit }: MergeEditorProps) {
   useEffect(() => {
     if (contextMenu === null && !compareMenu && compare === null && !confirmDiscard) return
     const onMouseDown = (event: MouseEvent): void => {
-      // The row that opens its own menu takes this press; a left click closes.
-      if (event.button !== 0) return
+      // The row that opens its own menu takes this press; only a left click
+      // closes. The secondary check also covers the WSLg press whose `button`
+      // says 0 while its `buttons` bitmask marks the right button.
+      if (isSecondaryPress(event) || event.button !== 0) return
       if (menu.current !== null && menu.current.contains(event.target as Node)) return
       setContextMenu(null)
       setCompareMenu(false)
