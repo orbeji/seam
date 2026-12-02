@@ -96,6 +96,13 @@ async function remoteHead(remote: string): Promise<string> {
   return result.stdout.toString('utf8').trim()
 }
 
+async function remoteRef(remote: string, ref: string): Promise<string> {
+  const result = await runner.runOrThrow(['--git-dir', remote, 'rev-parse', ref], {
+    cwd: tmpdir()
+  })
+  return result.stdout.toString('utf8').trim()
+}
+
 async function dialogClosed(page: Page): Promise<void> {
   await waitFor(
     async () => (await page.locator('[data-testid=push-dialog]').count()) === 0,
@@ -140,9 +147,13 @@ describe('push', () => {
 
       expect((await repo.git(['rev-parse', '--abbrev-ref', 'main@{u}'])).trim()).toBe('origin/main')
 
-      // Nothing is left to send, so the button waits for the next commit.
-      await waitFor(async () => pushButton.isDisabled(), 'the push button to disable')
-      expect(await page.locator('[data-testid=push-count]').count()).toBe(0)
+      // Nothing is left on this branch, so the count disappears; the button
+      // stays available so pending branches and tags can still be pushed.
+      await waitFor(
+        async () => (await page.locator('[data-testid=push-count]').count()) === 0,
+        'the push count to clear'
+      )
+      expect(await pushButton.isDisabled()).toBe(false)
     } finally {
       await application.close()
     }
@@ -187,6 +198,53 @@ describe('push', () => {
       const subjects = await repo.git(['log', '--format=%s'])
       expect(subjects).toContain('Local change')
       expect(subjects).toContain('Other change')
+    } finally {
+      await application.close()
+    }
+  })
+
+  it('offers another branch and a release tag beside the checked-out branch', async () => {
+    const remote = await bareRemote()
+    const repo = await repository(remote)
+    await repo.git(['push', '-q', '-u', 'origin', 'main'])
+    await repo.git(['checkout', '-q', '-b', 'develop'])
+    await repo.git(['push', '-q', '-u', 'origin', 'develop'])
+
+    // What a closed release leaves behind: main has the release commit and its
+    // tag, develop has the merge back, and only develop is checked out.
+    await repo.git(['checkout', '-q', 'main'])
+    repo.write('release.txt', 'release\n')
+    await repo.git(['add', '.'])
+    await repo.git(['commit', '-qm', 'Release work'])
+    await repo.git(['tag', '-a', 'v1.0.0', '-m', 'Release v1.0.0'])
+    await repo.git(['checkout', '-q', 'develop'])
+    await repo.git(['merge', '--no-ff', '-qm', "Merge branch 'main' into develop", 'main'])
+    const mainHead = (await repo.git(['rev-parse', 'main'])).trim()
+
+    const { application, page } = await launch(repo)
+    try {
+      await page.locator('[data-testid=push-button]').click()
+      await page.waitForSelector('[data-testid=push-dialog]')
+      await page.waitForSelector('[data-testid=push-pending]')
+
+      const branchBox = page.locator('[data-testid=push-pending-branch]')
+      const tagBox = page.locator('[data-testid=push-pending-tag]')
+      expect(await branchBox.count()).toBe(1)
+      expect(await tagBox.count()).toBe(1)
+      // The tag travels by default; another branch waits for the user to ask.
+      expect(await branchBox.isChecked()).toBe(false)
+      expect(await tagBox.isChecked()).toBe(true)
+
+      await branchBox.check()
+      await page.locator('[data-testid=push-submit]').click()
+      await dialogClosed(page)
+
+      await waitFor(
+        async () => (await remoteRef(remote, 'refs/heads/main')) === mainHead,
+        'the other branch on the remote'
+      )
+      const tags = await runner.runOrThrow(['--git-dir', remote, 'tag'], { cwd: tmpdir() })
+      expect(tags.stdout.toString('utf8')).toContain('v1.0.0')
     } finally {
       await application.close()
     }

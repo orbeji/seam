@@ -432,6 +432,102 @@ describe('force push', () => {
   })
 })
 
+describe('pending pushes in other branches', () => {
+  /** A release-like repository: main and develop track origin, then main moves. */
+  async function releaseRepository(): Promise<{ remote: string; repo: SampleRepository }> {
+    const remote = await bareRemote()
+    const repo = await repository(remote)
+    await firstCommit(repo)
+    await repo.git(['push', '-q', '-u', 'origin', 'main'])
+    await repo.git(['checkout', '-q', '-b', 'develop'])
+    await repo.git(['push', '-q', '-u', 'origin', 'develop'])
+
+    await repo.git(['checkout', '-q', 'main'])
+    repo.write('release.txt', 'release\n')
+    await repo.git(['add', '.'])
+    await repo.git(['commit', '-qm', 'Release work'])
+    await repo.git(['tag', '-a', 'v1.0.0', '-m', 'Release v1.0.0'])
+
+    await repo.git(['checkout', '-q', 'develop'])
+    await repo.git(['merge', '--no-ff', '-qm', "Merge branch 'main' into develop", 'main'])
+    return { remote, repo }
+  }
+
+  it('lists the branches and tags the checked-out branch does not cover', async () => {
+    const { repo } = await releaseRepository()
+
+    const state = await readPushState(runner, repo.path)
+    expect(state.branch).toBe('develop')
+    expect(state.pendingBranches).toEqual([
+      {
+        branch: 'main',
+        upstream: 'origin/main',
+        remote: 'origin',
+        remoteBranch: 'main',
+        ahead: 1
+      }
+    ])
+    expect(state.pendingTags.map((tag) => tag.name)).toEqual(['v1.0.0'])
+  })
+
+  it('finds a branch without an upstream that already exists on the remote', async () => {
+    const remote = await bareRemote()
+    const repo = await repository(remote)
+    await firstCommit(repo)
+    await repo.git(['push', '-q', '-u', 'origin', 'main'])
+
+    await repo.git(['checkout', '-q', '-b', 'staging'])
+    await repo.git(['push', '-q', 'origin', 'staging'])
+    repo.write('staging.txt', 'staging\n')
+    await repo.git(['add', '.'])
+    await repo.git(['commit', '-qm', 'Staging work'])
+    await repo.git(['checkout', '-q', 'main'])
+
+    const state = await readPushState(runner, repo.path)
+    expect(state.pendingBranches).toEqual([
+      {
+        branch: 'staging',
+        upstream: null,
+        remote: 'origin',
+        remoteBranch: 'staging',
+        ahead: 1
+      }
+    ])
+  })
+
+  it('sends the selected branches and tags in one push and clears the list', async () => {
+    const { remote, repo } = await releaseRepository()
+    const state = await readPushState(runner, repo.path)
+    const main = state.pendingBranches[0]
+    expect(main).toBeDefined()
+
+    const outcome = await push(runner, repo.path, {
+      remote: 'origin',
+      branch: 'develop',
+      remoteBranch: 'develop',
+      setUpstream: false,
+      tags: 'none',
+      extraBranches: [
+        { branch: main!.branch, remoteBranch: main!.remoteBranch, setUpstream: false }
+      ],
+      tagNames: state.pendingTags.map((tag) => tag.name)
+    })
+
+    expect(outcome.ok).toBe(true)
+    expect(await remoteHead(remote, 'refs/heads/main')).toBe(
+      (await repo.git(['rev-parse', 'main'])).trim()
+    )
+    expect(await remoteHead(remote, 'refs/heads/develop')).toBe(
+      (await repo.git(['rev-parse', 'develop'])).trim()
+    )
+    expect((await remoteTags(remote)).split('\n')).toContain('v1.0.0')
+
+    const after = await readPushState(runner, repo.path)
+    expect(after.pendingBranches).toEqual([])
+    expect(after.pendingTags).toEqual([])
+  })
+})
+
 describe('fetchRemotes and pull', () => {
   it('refreshes every remote without touching the working tree', async () => {
     const remote = await bareRemote()

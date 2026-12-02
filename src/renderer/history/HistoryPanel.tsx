@@ -272,7 +272,11 @@ function GraphCell({
           data-testid="history-node-refs"
         >
           {refs.map((reference) => (
-            <HistoryRefChip key={`${reference.kind}:${reference.name}`} reference={reference} />
+            <HistoryRefChip
+              key={`${reference.kind}:${reference.name}`}
+              reference={reference}
+              laneColor={row.color}
+            />
           ))}
         </span>
       )}
@@ -315,7 +319,14 @@ function formatShortDate(iso: string, language: string): string {
 }
 
 /** The tag or branch pill attached to a commit, with its full name on hover. */
-function HistoryRefChip({ reference }: { readonly reference: HistoryRef }) {
+function HistoryRefChip({
+  reference,
+  laneColor
+}: {
+  readonly reference: HistoryRef
+  /** The colour of the lane the commit sits in, for a branch's own pill. */
+  readonly laneColor?: GraphColor
+}) {
   const { t } = useTranslation()
   const synced = reference.remotes !== undefined && reference.remotes.length > 0
   const syncedNames = reference.remotes?.join(', ') ?? ''
@@ -333,8 +344,20 @@ function HistoryRefChip({ reference }: { readonly reference: HistoryRef }) {
             ? t('history.headTitle', { name: reference.name })
             : t('history.branchTitle', { name: reference.name })
 
+  // A branch wears the colour of the lane it is drawn in, so the pill and its
+  // line read as the same branch. Tags keep their own accent.
+  const lane = laneColor === undefined || reference.kind === 'tag' ? null : colorOf(laneColor)
+
   return (
-    <span className={`history__ref history__ref--${reference.kind}`} title={title}>
+    <span
+      className={
+        lane === null
+          ? `history__ref history__ref--${reference.kind}`
+          : `history__ref history__ref--${reference.kind} history__ref--lane`
+      }
+      title={title}
+      style={lane === null ? undefined : ({ '--ref-lane': lane } as CSSProperties)}
+    >
       {reference.kind === 'tag' && (
         <svg
           width="9"

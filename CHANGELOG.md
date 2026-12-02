@@ -4,6 +4,24 @@ All notable changes to Seam are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-02
+
+### Added
+
+- The push dialog lists the other local branches and tags that have commits the
+  remote does not, so a release branch or a tag left behind can be sent in the
+  same push. Branches start unchecked, tags start checked, and only branches
+  that target the chosen remote are offered.
+- Branch pills in the history graph take the colour of their lane, so a pill and
+  the line beside it read as the same branch. The pill of the checked-out branch
+  is also bolder, with a heavier outline, to mark where the working tree is.
+
+### Changed
+
+- The Push button stays available whenever a repository is open, instead of
+  disappearing when the current branch has nothing to send, because the dialog
+  may still have pending branches or tags to push.
+
 ## [0.8.0] - 2026-12-01
 
 ### Added

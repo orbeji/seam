@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { PushOutcome, PushState, PushTagMode } from '../../shared/git'
+import type { PushExtraBranch, PushOutcome, PushState, PushTagMode } from '../../shared/git'
 
 /** What the dialog sends to `git push`, once its choices are made. */
 export interface PushChoice {
@@ -11,6 +11,10 @@ export interface PushChoice {
   readonly remoteBranch: string
   readonly setUpstream: boolean
   readonly tags: PushTagMode
+  /** Other branches to send in the same push. */
+  readonly extraBranches: readonly PushExtraBranch[]
+  /** Tags to send explicitly, whatever the `tags` mode does. */
+  readonly tagNames: readonly string[]
   /** The commit a force push expects the remote branch to still hold. */
   readonly forceLeaseOid: string | null
 }
@@ -82,6 +86,13 @@ export default function PushDialog({
   const [remote, setRemote] = useState(state?.remote ?? '')
   const [remoteBranch, setRemoteBranch] = useState(state?.remoteBranch ?? state?.branch ?? '')
   const [tags, setTags] = useState<PushTagMode>('none')
+  // Other branches start unchecked: the push the user opened is still the one
+  // they meant. Tags start checked because a release tag is the usual reason a
+  // tag is waiting, and sending it changes nothing anyone else has.
+  const [selectedBranches, setSelectedBranches] = useState<ReadonlySet<string>>(() => new Set())
+  const [selectedTags, setSelectedTags] = useState<ReadonlySet<string>>(
+    () => new Set(state?.pendingTags.map((tag) => tag.name) ?? [])
+  )
   const [force, setForce] = useState(false)
   const [confirmation, setConfirmation] = useState('')
 
@@ -103,7 +114,25 @@ export default function PushDialog({
   const canForce = refusal === 'non-fast-forward' && state !== null && state.remoteOid !== null
   const protectedBranch = state?.protectedBranch === true
   const confirmed = !protectedBranch || confirmation === branch
-  const nothingToPush = state !== null && state.commits.length === 0
+  // A single `git push` talks to one remote, so only the pending branches that
+  // live on the remote the dialog is sending to can travel with it.
+  const pendingBranches = state?.pendingBranches.filter((entry) => entry.remote === remote) ?? []
+  const pendingTags = state?.pendingTags ?? []
+  const hasPendingOptions = pendingBranches.length > 0 || pendingTags.length > 0
+  const extraBranches = pendingBranches
+    .filter((entry) => selectedBranches.has(entry.branch))
+    .map((entry) => ({
+      branch: entry.branch,
+      remoteBranch: entry.remoteBranch,
+      setUpstream: entry.upstream === null
+    }))
+  const tagNames = pendingTags
+    .filter((entry) => selectedTags.has(entry.name))
+    .map((entry) => entry.name)
+  const somethingToPush =
+    state !== null &&
+    (state.commits.length > 0 || extraBranches.length > 0 || tagNames.length > 0 || tags === 'all')
+  const nothingToPush = state !== null && !somethingToPush
   const canSubmit =
     !busy &&
     state !== null &&
@@ -111,7 +140,25 @@ export default function PushDialog({
     state.remotes.length > 0 &&
     remote !== '' &&
     remoteBranch !== '' &&
-    !nothingToPush
+    somethingToPush
+
+  const toggleBranch = (name: string, checked: boolean): void => {
+    setSelectedBranches((current) => {
+      const next = new Set(current)
+      if (checked) next.add(name)
+      else next.delete(name)
+      return next
+    })
+  }
+
+  const toggleTag = (name: string, checked: boolean): void => {
+    setSelectedTags((current) => {
+      const next = new Set(current)
+      if (checked) next.add(name)
+      else next.delete(name)
+      return next
+    })
+  }
 
   const choice = (forceLeaseOid: string | null): PushChoice | null => {
     if (state === null || branch === null) return null
@@ -121,6 +168,8 @@ export default function PushDialog({
       remoteBranch,
       setUpstream: state.upstream === null,
       tags,
+      extraBranches,
+      tagNames,
       forceLeaseOid
     }
   }
@@ -214,9 +263,13 @@ export default function PushDialog({
                 )}
 
                 <p className="push__commit-count" data-testid="push-commit-count">
-                  {nothingToPush
-                    ? t('push.nothing')
-                    : t('push.commits', { count: state.commits.length })}
+                  {state.commits.length > 0
+                    ? t('push.commits', { count: state.commits.length })
+                    : nothingToPush
+                      ? hasPendingOptions
+                        ? t('push.choosePending')
+                        : t('push.nothing')
+                      : t('push.onlyPending')}
                 </p>
                 {state.commits.length > 0 && (
                   <ul className="push__commits" data-testid="push-commits">
@@ -248,6 +301,60 @@ export default function PushDialog({
                     <option value="all">{t('push.tagsAll')}</option>
                   </select>
                 </label>
+
+                {(pendingBranches.length > 0 || pendingTags.length > 0) && (
+                  <section className="push__pending" data-testid="push-pending">
+                    <p className="push__pending-title">{t('push.pendingTitle')}</p>
+                    <p className="dialog__explain">{t('push.pendingExplain')}</p>
+                    {pendingBranches.length > 0 && (
+                      <div className="push__pending-group">
+                        <p className="push__pending-label">{t('push.pendingBranches')}</p>
+                        <ul className="push__pending-list">
+                          {pendingBranches.map((entry) => (
+                            <li key={entry.branch}>
+                              <label className="push__option">
+                                <input
+                                  type="checkbox"
+                                  data-testid="push-pending-branch"
+                                  checked={selectedBranches.has(entry.branch)}
+                                  disabled={busy}
+                                  onChange={(event) =>
+                                    toggleBranch(entry.branch, event.target.checked)
+                                  }
+                                />
+                                <span>
+                                  <code className="push__pending-name">{entry.branch}</code>{' '}
+                                  {t('push.commits', { count: entry.ahead })}
+                                </span>
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {pendingTags.length > 0 && (
+                      <div className="push__pending-group">
+                        <p className="push__pending-label">{t('push.pendingTags')}</p>
+                        <ul className="push__pending-list">
+                          {pendingTags.map((entry) => (
+                            <li key={entry.name}>
+                              <label className="push__option">
+                                <input
+                                  type="checkbox"
+                                  data-testid="push-pending-tag"
+                                  checked={selectedTags.has(entry.name)}
+                                  disabled={busy}
+                                  onChange={(event) => toggleTag(entry.name, event.target.checked)}
+                                />
+                                <span>{t('push.pendingTag', { tag: entry.name })}</span>
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </section>
+                )}
               </>
             )}
 
@@ -402,7 +509,7 @@ export default function PushDialog({
                   disabled={!canSubmit}
                   onClick={() => submit(null)}
                 >
-                  {nothingToPush ? t('push.nothing') : t('push.submit')}
+                  {nothingToPush && !hasPendingOptions ? t('push.nothing') : t('push.submit')}
                 </button>
               )}
             </div>

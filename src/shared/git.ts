@@ -355,6 +355,39 @@ export interface PushRef {
   readonly tag: boolean
 }
 
+/** A local branch the dialog sends beside the checked-out one. */
+export interface PushExtraBranch {
+  readonly branch: string
+  /** The branch name on the remote, usually the same as the local one. */
+  readonly remoteBranch: string
+  /** Adds `--set-upstream`, for a branch that does not track anything yet. */
+  readonly setUpstream: boolean
+}
+
+/**
+ * Another local branch with commits its upstream lacks. The push dialog lists
+ * these beside the checked-out branch, so a release that leaves master behind
+ * does not have to be pushed from a terminal.
+ */
+export interface PushPendingBranch {
+  readonly branch: string
+  /** The upstream as Git names it, such as `origin/main`, or null. */
+  readonly upstream: string | null
+  /** The remote the branch would be sent to. */
+  readonly remote: string
+  /** The branch name on that remote. */
+  readonly remoteBranch: string
+  /** How many commits the push would send. */
+  readonly ahead: number
+}
+
+/** A local tag whose commit no remote branch has yet. */
+export interface PushPendingTag {
+  readonly name: string
+  /** The commit the tag points at, after peeling an annotated tag. */
+  readonly oid: string
+}
+
 /**
  * Everything the push dialog shows before it runs: the local branch, where it
  * would go, the commits that would travel and what the remote last looked like.
@@ -386,6 +419,10 @@ export interface PushState {
   readonly hasUpstream: boolean
   /** Whether the target branch already exists on the remote. */
   readonly remoteBranchExists: boolean
+  /** Other local branches with commits their upstream does not have. */
+  readonly pendingBranches: readonly PushPendingBranch[]
+  /** Local tags whose commits are not on any remote branch. */
+  readonly pendingTags: readonly PushPendingTag[]
 }
 
 /** What came of a push: whether it landed and how each reference fared. */

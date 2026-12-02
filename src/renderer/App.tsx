@@ -1720,7 +1720,13 @@ export default function App() {
         closePush()
         await refresh()
         await loadHistory()
-        showSyncNotice('ok', t('push.done', { remote: choice.remote, branch: choice.remoteBranch }))
+        const extra = choice.extraBranches.length + choice.tagNames.length
+        showSyncNotice(
+          'ok',
+          extra > 0
+            ? t('push.doneAll', { remote: choice.remote })
+            : t('push.done', { remote: choice.remote, branch: choice.remoteBranch })
+        )
         return
       }
       if (outcome.authFailed) {
@@ -2644,7 +2650,7 @@ export default function App() {
         branch={branchLabel}
         canRefresh={currentRepo !== null}
         canHistory={currentRepo !== null}
-        canPush={currentRepo !== null && operation === null && pushCount !== null && pushCount > 0}
+        canPush={currentRepo !== null && operation === null}
         pushCount={pushCount}
         pullCount={pullCount}
         syncing={syncBusy}

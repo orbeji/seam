@@ -3961,6 +3961,56 @@ body.resize-drag * {
   accent-color: var(--accent);
 }
 
+.push__pending {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+}
+
+.push__pending-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.push__pending-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.push__pending-label {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.push__pending-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.push__pending-list .push__option {
+  justify-content: flex-start;
+}
+
+.push__pending-name {
+  color: var(--text);
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .push__rejected {
   display: flex;
   flex-direction: column;
@@ -5165,6 +5215,11 @@ body.resize-drag * {
 .history__ref--head {
   color: var(--green);
   border-color: color-mix(in srgb, var(--green) 55%, var(--border));
+  font-weight: 600;
+  /* A heavier outline marks the branch being worked on. The padding gives back
+     the extra border width, so the pill keeps its estimated size. */
+  border-width: 2px;
+  padding: 0 5px;
 }
 
 .history__ref--branch {
@@ -5174,6 +5229,13 @@ body.resize-drag * {
 
 .history__ref--remote {
   color: var(--text-dim);
+}
+
+/* A branch in the graph wears the colour of its own lane. This rule comes after
+   the per-kind colours so it wins when the chip knows its lane. */
+.history__ref--lane {
+  color: var(--ref-lane);
+  border-color: color-mix(in srgb, var(--ref-lane) 55%, var(--border));
 }
 
 .history__ref-sync {

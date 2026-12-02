@@ -43,7 +43,7 @@ import type {
   StagePathsRequest
 } from '../../shared/ipc'
 import { IPC_CHANNELS } from '../../shared/ipc'
-import type { GitFlowKind, MergeStrategy } from '../../shared/git'
+import type { GitFlowKind, MergeStrategy, PushExtraBranch } from '../../shared/git'
 import type { CommitDrafts } from '../session/commit-drafts'
 import type { CommitHistory } from '../session/commit-history'
 import type { GitWatcher } from '../session/git-watcher'
@@ -196,13 +196,54 @@ function parseCloneRequest(value: unknown): CloneRequest | null {
   return { url, path }
 }
 
+/** Narrows an IPC payload to the branches and tags a push sends beside the main one. */
+function parseExtraBranches(value: unknown): PushExtraBranch[] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) return null
+  const branches: PushExtraBranch[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null) return null
+    const { branch, remoteBranch, setUpstream } = entry as Record<string, unknown>
+    if (
+      typeof branch !== 'string' ||
+      typeof remoteBranch !== 'string' ||
+      typeof setUpstream !== 'boolean' ||
+      branch === '' ||
+      remoteBranch === ''
+    ) {
+      return null
+    }
+    branches.push({ branch, remoteBranch, setUpstream })
+  }
+  return branches
+}
+
+/** Narrows an IPC payload to the tag names a push sends explicitly. */
+function parseTagNames(value: unknown): string[] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) return null
+  const tags: string[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'string' || entry.trim() === '') return null
+    tags.push(entry)
+  }
+  return tags
+}
+
 /** Narrows an IPC payload to a push, rejecting anything else. */
 function parsePushRequest(value: unknown): PushRequest | null {
   if (typeof value !== 'object' || value === null) return null
-  const { repo, remote, branch, remoteBranch, setUpstream, tags, forceLeaseOid } = value as Record<
-    string,
-    unknown
-  >
+  const {
+    repo,
+    remote,
+    branch,
+    remoteBranch,
+    setUpstream,
+    tags,
+    forceLeaseOid,
+    extraBranches,
+    tagNames
+  } = value as Record<string, unknown>
   if (
     typeof repo !== 'string' ||
     typeof remote !== 'string' ||
@@ -215,7 +256,20 @@ function parsePushRequest(value: unknown): PushRequest | null {
   if (typeof setUpstream !== 'boolean') return null
   if (tags !== 'none' && tags !== 'follow' && tags !== 'all') return null
   if (forceLeaseOid !== null && typeof forceLeaseOid !== 'string') return null
-  return { repo, remote, branch, remoteBranch, setUpstream, tags, forceLeaseOid }
+  const branches = parseExtraBranches(extraBranches)
+  const names = parseTagNames(tagNames)
+  if (branches === null || names === null) return null
+  return {
+    repo,
+    remote,
+    branch,
+    remoteBranch,
+    setUpstream,
+    tags,
+    forceLeaseOid,
+    extraBranches: branches,
+    tagNames: names
+  }
 }
 
 /** Narrows an IPC payload to the update that follows a rejected push. */
@@ -1048,6 +1102,8 @@ export function registerRepositoryHandlers(
         remoteBranch: parsed.remoteBranch,
         setUpstream: parsed.setUpstream,
         tags: parsed.tags,
+        extraBranches: parsed.extraBranches ?? [],
+        tagNames: parsed.tagNames ?? [],
         forceLeaseOid: parsed.forceLeaseOid
       },
       (text) => {

@@ -21,6 +21,7 @@ import type {
   MergeStrategy,
   MergeWorktreeOutcome,
   OperationOutcome,
+  PushExtraBranch,
   PushOutcome,
   PushState,
   PushTagMode,
@@ -36,7 +37,7 @@ import type {
  * interface. Bump it whenever a message shape changes so the three layers can
  * detect a mismatch instead of failing silently.
  */
-export const IPC_CONTRACT_VERSION = 34
+export const IPC_CONTRACT_VERSION = 35
 
 /** Channel names shared by the main process and the preload bridge. */
 export const IPC_CHANNELS = {
@@ -526,6 +527,10 @@ export interface PushRequest {
   /** Adds `--set-upstream`, for a branch that does not track anything yet. */
   readonly setUpstream: boolean
   readonly tags: PushTagMode
+  /** Other branches to send in the same push, beside the checked-out one. */
+  readonly extraBranches?: readonly PushExtraBranch[]
+  /** Tag names to send explicitly, whatever the `tags` mode would do. */
+  readonly tagNames?: readonly string[]
   /**
    * The commit the remote branch must still point at. Present only when the user
    * chose a force push; the main process always sends it as

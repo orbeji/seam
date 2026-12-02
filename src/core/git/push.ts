@@ -3,7 +3,10 @@
 import type {
   BranchStatus,
   PushCommit,
+  PushExtraBranch,
   PushOutcome,
+  PushPendingBranch,
+  PushPendingTag,
   PushRef,
   PushRefFlag,
   PushRejection,
@@ -40,6 +43,10 @@ export interface PushOptions {
   /** Adds `--set-upstream`, for a branch that does not track anything yet. */
   readonly setUpstream: boolean
   readonly tags: PushTagMode
+  /** Other branches to send in the same push, beside the checked-out one. */
+  readonly extraBranches?: readonly PushExtraBranch[]
+  /** Tag names to send explicitly, whatever the `tags` mode would do. */
+  readonly tagNames?: readonly string[]
   /**
    * The commit the remote branch must still point at. Present only for a force
    * push, which is always `--force-with-lease`; null or absent never forces.
@@ -261,6 +268,156 @@ export async function countPushCommits(
 }
 
 /**
+ * The local branches, with the upstream Git records and how far ahead it says
+ * they are. `%(upstream:track)` is enough for branches that track something; a
+ * branch without an upstream is checked against its same-named remote branch.
+ */
+interface BranchTracking {
+  readonly name: string
+  readonly upstream: string | null
+  /** The number of commits Git reports ahead of the upstream. */
+  readonly ahead: number
+  /** Whether the upstream branch no longer exists. */
+  readonly gone: boolean
+}
+
+async function readBranchTracking(runner: GitRunner, repo: string): Promise<BranchTracking[]> {
+  const result = await runner.run(
+    [
+      'for-each-ref',
+      '--format=%(refname:short)%00%(upstream:short)%00%(upstream:track)',
+      'refs/heads/'
+    ],
+    { cwd: repo, readOnly: true }
+  )
+  if (result.code !== 0) return []
+
+  const branches: BranchTracking[] = []
+  for (const line of result.stdout.toString('utf8').split(/\r?\n/)) {
+    if (line === '') continue
+    const [name = '', upstream = '', track = ''] = line.split('\0')
+    if (name === '') continue
+    const ahead = /ahead (\d+)/.exec(track)
+    branches.push({
+      name,
+      upstream: upstream === '' ? null : upstream,
+      ahead: ahead === null ? 0 : Number(ahead[1]),
+      gone: /\[gone\]/.test(track)
+    })
+  }
+  return branches
+}
+
+/** The remote the dialog reaches for when a branch has no upstream of its own. */
+function defaultRemote(remotes: readonly PushRemote[]): PushRemote | undefined {
+  return remotes.find((remote) => remote.name === 'origin') ?? remotes[0]
+}
+
+/** How many commits `to` has that `from` does not. */
+async function countCommitsBetween(
+  runner: GitRunner,
+  repo: string,
+  from: string,
+  to: string
+): Promise<number> {
+  const result = await runner.run(['rev-list', '--count', `${from}..${to}`], {
+    cwd: repo,
+    readOnly: true
+  })
+  if (result.code !== 0) return 0
+  const count = Number(result.stdout.toString('utf8').trim())
+  return Number.isFinite(count) && count > 0 ? count : 0
+}
+
+/**
+ * The other local branches with commits their upstream lacks. A branch without
+ * an upstream is offered only when its same-named remote branch already exists,
+ * so a pile of never-published feature branches does not fill the dialog.
+ */
+export async function readPendingBranches(
+  runner: GitRunner,
+  repo: string,
+  current: string | null,
+  remotes: readonly PushRemote[]
+): Promise<PushPendingBranch[]> {
+  if (remotes.length === 0) return []
+
+  const pending: PushPendingBranch[] = []
+  for (const branch of await readBranchTracking(runner, repo)) {
+    if (branch.name === current) continue
+
+    if (branch.upstream !== null && !branch.gone) {
+      if (branch.ahead <= 0) continue
+      const split = splitUpstream(branch.upstream, remotes)
+      if (split === null) continue
+      pending.push({
+        branch: branch.name,
+        upstream: branch.upstream,
+        remote: split.remote,
+        remoteBranch: split.branch,
+        ahead: branch.ahead
+      })
+      continue
+    }
+
+    const remote = defaultRemote(remotes)
+    if (remote === undefined) continue
+    const remoteOid = await readRemoteOid(runner, repo, remote.name, branch.name)
+    if (remoteOid === null) continue
+    const ahead = await countCommitsBetween(runner, repo, remoteOid, branch.name)
+    if (ahead === 0) continue
+    pending.push({
+      branch: branch.name,
+      upstream: null,
+      remote: remote.name,
+      remoteBranch: branch.name,
+      ahead
+    })
+  }
+
+  return pending.sort((left, right) => left.branch.localeCompare(right.branch))
+}
+
+/**
+ * The local tags whose commit no remote branch has yet. A release tag points at
+ * the merge commit made on master, so it is listed until that history reaches a
+ * remote; `rev-list --tags --not --remotes` does the comparison in one call.
+ * Annotated tags are peeled to their commit, which is what the list contains.
+ */
+export async function readPendingTags(
+  runner: GitRunner,
+  repo: string,
+  remotes: readonly PushRemote[]
+): Promise<PushPendingTag[]> {
+  if (remotes.length === 0) return []
+
+  const [tags, unreachable] = await Promise.all([
+    runner.run(
+      ['for-each-ref', '--format=%(refname:short)%00%(objectname)%00%(*objectname)', 'refs/tags/'],
+      { cwd: repo, readOnly: true }
+    ),
+    runner.run(['rev-list', '--tags', '--not', '--remotes'], { cwd: repo, readOnly: true })
+  ])
+  if (tags.code !== 0 || unreachable.code !== 0) return []
+
+  const missing = new Set(
+    unreachable.stdout
+      .toString('utf8')
+      .split(/\r?\n/)
+      .filter((oid) => oid !== '')
+  )
+  const pending: PushPendingTag[] = []
+  for (const line of tags.stdout.toString('utf8').split(/\r?\n/)) {
+    if (line === '') continue
+    const [name = '', object = '', peeled = ''] = line.split('\0')
+    const oid = peeled === '' ? object : peeled
+    if (name === '' || oid === '' || !missing.has(oid)) continue
+    pending.push({ name, oid })
+  }
+  return pending.sort((left, right) => left.name.localeCompare(right.name))
+}
+
+/**
  * Everything the push dialog needs: the branch, its upstream, the remotes, the
  * commits that would travel and the remote commit the lease would use. Every
  * call is read-only, so opening the dialog never touches the index or a ref.
@@ -288,11 +445,13 @@ export async function readPushState(runner: GitRunner, repo: string): Promise<Pu
     remote !== null && remoteBranch !== null
       ? await readRemoteOid(runner, repo, remote, remoteBranch)
       : null
-  const [published, commits] = await Promise.all([
+  const [published, commits, pendingBranches, pendingTags] = await Promise.all([
     branch === null ? Promise.resolve(false) : isPublished(runner, repo),
     branch === null
       ? Promise.resolve<PushCommit[]>([])
-      : readPendingCommits(runner, repo, upstream, remoteOid)
+      : readPendingCommits(runner, repo, upstream, remoteOid),
+    readPendingBranches(runner, repo, branch, remotes),
+    readPendingTags(runner, repo, remotes)
   ])
 
   return {
@@ -307,20 +466,32 @@ export async function readPushState(runner: GitRunner, repo: string): Promise<Pu
     published,
     protectedBranch: branch !== null && PROTECTED_BRANCHES.has(branch),
     hasUpstream: upstream !== null,
-    remoteBranchExists: remoteOid !== null
+    remoteBranchExists: remoteOid !== null,
+    pendingBranches,
+    pendingTags
   }
 }
 
 /** The flags for a push, in the order the phase's table lists them. */
 function pushArgs(options: PushOptions): string[] {
+  const extraBranches = options.extraBranches ?? []
+  const tagNames = options.tagNames ?? []
   const args = ['push', '--porcelain']
-  if (options.setUpstream) args.push('--set-upstream')
+  if (options.setUpstream || extraBranches.some((branch) => branch.setUpstream)) {
+    args.push('--set-upstream')
+  }
   if (options.tags === 'follow') args.push('--follow-tags')
   if (options.tags === 'all') args.push('--tags')
   if (options.forceLeaseOid !== undefined && options.forceLeaseOid !== null) {
     args.push(`--force-with-lease=refs/heads/${options.remoteBranch}:${options.forceLeaseOid}`)
   }
   args.push(options.remote, `refs/heads/${options.branch}:refs/heads/${options.remoteBranch}`)
+  for (const branch of extraBranches) {
+    args.push(`refs/heads/${branch.branch}:refs/heads/${branch.remoteBranch}`)
+  }
+  for (const tag of tagNames) {
+    if (tag.trim() !== '') args.push(`refs/tags/${tag}:refs/tags/${tag}`)
+  }
   return args
 }
 
