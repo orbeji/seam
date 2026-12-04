@@ -2,6 +2,7 @@
 
 import type {
   ChangeSummary,
+  CherryPickOutcome,
   CommitChanges,
   CommitOutcome,
   ConflictAcceptOutcome,
@@ -37,7 +38,7 @@ import type {
  * interface. Bump it whenever a message shape changes so the three layers can
  * detect a mismatch instead of failing silently.
  */
-export const IPC_CONTRACT_VERSION = 35
+export const IPC_CONTRACT_VERSION = 37
 
 /** Channel names shared by the main process and the preload bridge. */
 export const IPC_CHANNELS = {
@@ -47,6 +48,8 @@ export const IPC_CHANNELS = {
   /** Clones a repository into a path that does not exist yet. */
   cloneRepository: 'repo:clone',
   listRecentRepositories: 'repo:recent:list',
+  /** Moves an opened repository to the front of the recent list. */
+  rememberRecentRepository: 'repo:recent:remember',
   removeRecentRepository: 'repo:recent:remove',
   readRepositoryStatus: 'repo:status',
   readFileComparison: 'diff:read',
@@ -80,6 +83,8 @@ export const IPC_CHANNELS = {
   readCommitFileComparison: 'commit:file:read',
   /** Checks out one commit, leaving HEAD detached at it. */
   checkoutCommit: 'history:checkout',
+  /** Applies one commit from another branch on top of the checked-out branch. */
+  cherryPickCommit: 'history:cherry-pick',
   readIdentity: 'identity:read',
   writeIdentity: 'identity:write',
   readSettings: 'settings:read',
@@ -661,6 +666,13 @@ export interface MergeWorktreeRequest {
   readonly message: string
 }
 
+/** Applies one commit from another branch on top of the checked-out branch. */
+export interface CherryPickRequest {
+  readonly repo: string
+  /** The commit to replay, as a full object id. */
+  readonly commit: string
+}
+
 /** Starts a merge into the checked-out branch. */
 export interface MergeRequest {
   readonly repo: string
@@ -716,6 +728,12 @@ export interface SeamApi {
   cloneRepository(request: CloneRequest): Promise<IpcResult<string>>
   /** Recent repository paths, most recent first. */
   listRecentRepositories(): Promise<string[]>
+  /**
+   * Moves an opened repository to the front of the recent list and returns the
+   * new order, so switching tabs keeps the reopen menu in the order they were
+   * last opened.
+   */
+  rememberRecentRepository(repo: string): Promise<string[]>
   /** Removes a repository from the recent list; never throws. */
   removeRecentRepository(repo: string): Promise<IpcResult<null>>
   /** The repository passed on the command line with `--repo`, or null. */
@@ -814,6 +832,12 @@ export interface SeamApi {
    * changes would be overwritten; never throws.
    */
   checkoutCommit(request: CheckoutCommitRequest): Promise<IpcResult<null>>
+  /**
+   * Applies one commit from another branch on top of the checked-out branch.
+   * A conflict is not an error: the outcome keeps the cherry-pick in progress
+   * for the conflicts screen; never throws.
+   */
+  cherryPickCommit(request: CherryPickRequest): Promise<IpcResult<CherryPickOutcome>>
   /**
    * One file as it was in a commit's first parent and in the commit itself,
    * ready for the read-only viewer; never throws.

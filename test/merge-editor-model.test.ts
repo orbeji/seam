@@ -15,7 +15,8 @@ import {
   mergeStats,
   resolveRegion,
   resolveSimpleRegions,
-  revertRegion
+  revertRegion,
+  rowCellTone
 } from '../src/renderer/merge/model'
 
 /** A merge state with one conflicting line in the middle. */
@@ -50,6 +51,63 @@ describe('buildMergeRows', () => {
     expect(right.map((row) => row.rightLine)).toEqual([1, 2, 3])
     expect(rows.at(-1)?.leftText).toBe('c')
     expect(rows.at(-1)?.rightText).toBe('c')
+  })
+})
+
+describe('rowCellTone', () => {
+  function regionRow(state: ReturnType<typeof createMerge>) {
+    const region = conflictRegions(state)[0]
+    if (region === undefined) throw new Error('no conflict region')
+    const row = buildMergeRows(state).find((candidate) => candidate.regionId === region.id)
+    if (row === undefined) throw new Error('no conflict row')
+    return row
+  }
+
+  it('paints both sides and the result red while the conflict is pending', () => {
+    const row = regionRow(conflict())
+    expect(rowCellTone(row, 'left')).toBe(' merge__cell--conflict')
+    expect(rowCellTone(row, 'result')).toBe(' merge__cell--conflict')
+    expect(rowCellTone(row, 'right')).toBe(' merge__cell--conflict')
+  })
+
+  it('removes the background from an ignored side and clears the result', () => {
+    const state = conflict()
+    const region = conflictRegions(state)[0]
+    if (region === undefined) throw new Error('no conflict region')
+    const row = regionRow(ignoreRegion(state, region.id, 'left'))
+
+    expect(row.leftState).toBe('ignored')
+    expect(rowCellTone(row, 'left')).toBe('')
+    expect(rowCellTone(row, 'right')).toBe(' merge__cell--conflict')
+    expect(rowCellTone(row, 'result')).toBe('')
+  })
+
+  it('keeps no red once the conflict is settled', () => {
+    const state = conflict()
+    const region = conflictRegions(state)[0]
+    if (region === undefined) throw new Error('no conflict region')
+    const accepted = acceptRegion(state, region.id, 'left')
+    const row = regionRow(ignoreRegion(accepted, region.id, 'right'))
+
+    expect([
+      rowCellTone(row, 'left'),
+      rowCellTone(row, 'result'),
+      rowCellTone(row, 'right')
+    ]).not.toContain(' merge__cell--conflict')
+    expect(rowCellTone(row, 'left')).toBe(' merge__cell--modified')
+    expect(rowCellTone(row, 'result')).toBe(' merge__cell--modified')
+    expect(rowCellTone(row, 'right')).toBe('')
+  })
+
+  it('treats a hand-edited region as settled', () => {
+    const state = conflict()
+    const region = conflictRegions(state)[0]
+    if (region === undefined) throw new Error('no conflict region')
+    const row = regionRow(editResultLine(state, region.result.start, 'hand'))
+
+    expect(rowCellTone(row, 'left')).not.toContain('merge__cell--conflict')
+    expect(rowCellTone(row, 'result')).not.toContain('merge__cell--conflict')
+    expect(rowCellTone(row, 'right')).not.toContain('merge__cell--conflict')
   })
 })
 

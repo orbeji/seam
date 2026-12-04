@@ -42,7 +42,7 @@ import {
   resolveRegion,
   resolveSimpleRegions,
   revertRegion,
-  type MergeRowKind
+  rowCellTone
 } from './model'
 
 /**
@@ -121,14 +121,6 @@ function reducer(store: Store, action: Action): Store {
       }
     }
   }
-}
-
-/** The side of a line that changed, for the colour of the cell. */
-function toneOf(kind: MergeRowKind, text: string | null, base: string | null): string {
-  if (kind === 'conflict') return ' merge__cell--conflict'
-  if (text === null) return base === null ? '' : ' merge__cell--deleted'
-  if (base === null) return ' merge__cell--added'
-  return text === base ? '' : ' merge__cell--modified'
 }
 
 /**
@@ -359,6 +351,14 @@ export default function MergeEditor({ repo, path, onExit }: MergeEditorProps) {
       ? null
       : languageName(detectLanguageId(path, model.base?.lines[0] ?? model.left?.lines[0] ?? ''))
 
+  /**
+   * The tooltip of a bulk action. The hint says what the button does, and when
+   * there is nothing left for it to apply it also says so, which explains the
+   * disabled state.
+   */
+  const hintFor = (hintKey: string, available: boolean, emptyKey: string): string =>
+    available || state === null || writing ? t(hintKey) : `${t(hintKey)} ${t(emptyKey)}`
+
   const change = (mutate: (current: MergeState) => MergeState): void => {
     dispatch({ type: 'change', change: mutate })
   }
@@ -583,55 +583,75 @@ export default function MergeEditor({ repo, path, onExit }: MergeEditorProps) {
       </header>
 
       <div className="merge__toolbar">
-        <button
-          type="button"
-          className="merge__button"
-          data-testid="merge-apply-all"
-          disabled={writing || state === null || !allNonConflicting}
-          onClick={() => applyNonConflicting('all')}
+        <span
+          className="merge__button-wrap"
+          title={hintFor('merge.applyAllHint', allNonConflicting, 'merge.nothingToApply')}
         >
-          {t('merge.applyAll')}
-        </button>
-        <button
-          type="button"
-          className="merge__button"
-          data-testid="merge-from-left"
-          disabled={writing || state === null || !leftNonConflicting}
-          onClick={() => applyNonConflicting('left')}
-        >
-          {t('merge.fromLeft')}
-        </button>
-        <button
-          type="button"
-          className="merge__button"
-          data-testid="merge-from-right"
-          disabled={writing || state === null || !rightNonConflicting}
-          onClick={() => applyNonConflicting('right')}
-        >
-          {t('merge.fromRight')}
-        </button>
-        <span className="merge__separator" />
-        <button
-          type="button"
-          className="merge__button merge__button--simple"
-          data-testid="merge-resolve-simple"
-          disabled={writing || state === null || !hasSimple}
-          onClick={() => change(resolveSimpleRegions)}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 14 14"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            aria-hidden="true"
+          <button
+            type="button"
+            className="merge__button"
+            data-testid="merge-apply-all"
+            disabled={writing || state === null || !allNonConflicting}
+            onClick={() => applyNonConflicting('all')}
           >
-            <path d="M2 12L9 5M8 2v2M11 3.5l-1.4 1.4M12 7h-2M5 2.5l1.4 1.4" />
-          </svg>
-          {t('merge.resolveSimple')}
-        </button>
+            {t('merge.applyAll')}
+          </button>
+        </span>
+        <span
+          className="merge__button-wrap"
+          title={hintFor('merge.fromLeftHint', leftNonConflicting, 'merge.nothingToApply')}
+        >
+          <button
+            type="button"
+            className="merge__button"
+            data-testid="merge-from-left"
+            disabled={writing || state === null || !leftNonConflicting}
+            onClick={() => applyNonConflicting('left')}
+          >
+            {t('merge.fromLeft')}
+          </button>
+        </span>
+        <span
+          className="merge__button-wrap"
+          title={hintFor('merge.fromRightHint', rightNonConflicting, 'merge.nothingToApply')}
+        >
+          <button
+            type="button"
+            className="merge__button"
+            data-testid="merge-from-right"
+            disabled={writing || state === null || !rightNonConflicting}
+            onClick={() => applyNonConflicting('right')}
+          >
+            {t('merge.fromRight')}
+          </button>
+        </span>
+        <span className="merge__separator" />
+        <span
+          className="merge__button-wrap"
+          title={hintFor('merge.resolveSimpleHint', hasSimple, 'merge.nothingSimple')}
+        >
+          <button
+            type="button"
+            className="merge__button merge__button--simple"
+            data-testid="merge-resolve-simple"
+            disabled={writing || state === null || !hasSimple}
+            onClick={() => change(resolveSimpleRegions)}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M2 12L9 5M8 2v2M11 3.5l-1.4 1.4M12 7h-2M5 2.5l1.4 1.4" />
+            </svg>
+            {t('merge.resolveSimple')}
+          </button>
+        </span>
         <span className="merge__separator" />
         <div className="merge__compare-wrap" ref={compareMenu ? menu : undefined}>
           <button
@@ -765,13 +785,18 @@ export default function MergeEditor({ repo, path, onExit }: MergeEditorProps) {
                 onMouseDown={(event) => openContext(event, row.regionId)}
               >
                 <div
-                  className={`merge__cell${toneOf(row.kind, row.leftText, row.baseText)}${
+                  className={`merge__cell${rowCellTone(row, 'left')}${
                     row.leftText === null ? ' merge__cell--empty' : ''
                   }`}
                 >
                   <span className="merge__line-number">{row.leftLine ?? ''}</span>
                   <span className="merge__text">
-                    {highlighted(row.leftText, row.baseText, inline, row.kind === 'conflict')}
+                    {highlighted(
+                      row.leftText,
+                      row.baseText,
+                      inline && row.leftState !== 'ignored',
+                      row.kind === 'conflict' && !row.edited && row.leftState === 'pending'
+                    )}
                   </span>
                 </div>
 
@@ -807,11 +832,9 @@ export default function MergeEditor({ repo, path, onExit }: MergeEditorProps) {
                 </div>
 
                 <div
-                  className={`merge__cell merge__cell--result${toneOf(
-                    row.kind,
-                    row.resultText,
-                    row.baseText
-                  )}${row.resultLine === null ? ' merge__cell--empty' : ''}`}
+                  className={`merge__cell merge__cell--result${rowCellTone(row, 'result')}${
+                    row.resultLine === null ? ' merge__cell--empty' : ''
+                  }`}
                 >
                   <span className="merge__line-number">{row.resultLine ?? ''}</span>
                   {row.resultLine === null ? (
@@ -870,13 +893,18 @@ export default function MergeEditor({ repo, path, onExit }: MergeEditorProps) {
                 </div>
 
                 <div
-                  className={`merge__cell${toneOf(row.kind, row.rightText, row.baseText)}${
+                  className={`merge__cell${rowCellTone(row, 'right')}${
                     row.rightText === null ? ' merge__cell--empty' : ''
                   }`}
                 >
                   <span className="merge__line-number">{row.rightLine ?? ''}</span>
                   <span className="merge__text">
-                    {highlighted(row.rightText, row.baseText, inline, row.kind === 'conflict')}
+                    {highlighted(
+                      row.rightText,
+                      row.baseText,
+                      inline && row.rightState !== 'ignored',
+                      row.kind === 'conflict' && !row.edited && row.rightState === 'pending'
+                    )}
                   </span>
                 </div>
               </div>

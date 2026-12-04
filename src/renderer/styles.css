@@ -56,6 +56,7 @@
   --diff-mod-bg: rgba(159, 227, 189, 0.16);
   --diff-bg: #17181b;
   --discard: #f0a0a0;
+  --selection: #2b2e35;
   --graph-0: #818cf8;
   --graph-1: #5b9cf0;
   --graph-2: #3fb27f;
@@ -2395,6 +2396,39 @@ body.resize-drag * {
   background: color-mix(in srgb, var(--discard) 14%, transparent);
 }
 
+/* The commit row's right-click menu, which floats over the graph and the
+   working tree without moving either of them. */
+.history__context-menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 240px;
+  padding: 4px;
+  border: 1px solid #4b4f58;
+  border-radius: 8px;
+  background: var(--control);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+
+.history__context-action {
+  display: flex;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history__context-action:hover,
+.history__context-action:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+
 /* The commit message box, anchored to the bottom of the sidebar. */
 .commit {
   display: flex;
@@ -4186,11 +4220,11 @@ body.resize-drag * {
 
 .conflicts__row {
   height: 56px;
-  border-bottom: 1px solid #23252a;
+  border-bottom: 1px solid var(--border);
 }
 
 .conflicts__row--selected {
-  background: #2b2e35;
+  background: var(--selection);
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
@@ -4243,13 +4277,13 @@ body.resize-drag * {
 }
 
 .conflicts__pill--unresolved {
-  background: rgba(240, 103, 79, 0.18);
-  color: #f5917f;
+  background: color-mix(in srgb, var(--conflict) 18%, transparent);
+  color: var(--conflict);
 }
 
 .conflicts__pill--resolved {
-  background: rgba(63, 178, 127, 0.18);
-  color: #6ccba0;
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+  color: var(--green);
 }
 
 .conflicts__actions {
@@ -4304,21 +4338,21 @@ body.resize-drag * {
 }
 
 .conflicts__button--danger {
-  border-color: #5a3a35;
-  color: #f5917f;
+  border-color: color-mix(in srgb, var(--conflict) 55%, var(--border));
+  color: var(--conflict);
 }
 
 .conflicts__button:disabled {
-  border-color: #2e3036;
-  background: #222428;
-  color: #7b808a;
+  border-color: var(--border);
+  background: var(--control);
+  color: var(--text-dim);
   cursor: not-allowed;
 }
 
 .conflicts__button--primary:disabled {
-  border-color: #2e3036;
-  background: #222428;
-  color: #7b808a;
+  border-color: var(--border);
+  background: var(--control);
+  color: var(--text-dim);
 }
 
 .conflicts__menu-button {
@@ -4358,7 +4392,7 @@ body.resize-drag * {
   display: flex;
   flex-wrap: wrap;
   gap: 18px;
-  color: #cfd2d8;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -4388,7 +4422,7 @@ body.resize-drag * {
 }
 
 .conflicts__swatch--conflicting {
-  background: rgba(240, 103, 79, 0.6);
+  background: color-mix(in srgb, var(--conflict) 60%, transparent);
 }
 
 .conflicts__loading {
@@ -4401,7 +4435,7 @@ body.resize-drag * {
   padding: 10px 12px;
   border: 1px solid var(--conflict);
   border-radius: 8px;
-  background: rgba(86, 132, 219, 0.08);
+  background: color-mix(in srgb, var(--action) 8%, transparent);
 }
 
 .conflicts__overwrite-title {
@@ -4447,7 +4481,7 @@ body.resize-drag * {
   z-index: 40;
   width: 230px;
   padding: 6px;
-  border: 1px solid #4b4f58;
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
   background: var(--control);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -4575,6 +4609,11 @@ body.resize-drag * {
   height: 20px;
   background: var(--border);
   margin: 0 2px;
+}
+
+.merge__button-wrap {
+  display: inline-flex;
+  flex: none;
 }
 
 .merge__button {
@@ -4716,7 +4755,7 @@ body.resize-drag * {
 }
 
 .merge__row[data-kind='conflict'] {
-  box-shadow: inset 2px 0 0 rgba(240, 103, 79, 0.7);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--conflict) 70%, transparent);
 }
 
 .merge__cell {
@@ -4768,8 +4807,8 @@ body.resize-drag * {
 }
 
 .merge__input:focus {
-  background: rgba(232, 163, 61, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(232, 163, 61, 0.5);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
 .merge__gutter {
@@ -4831,7 +4870,7 @@ body.resize-drag * {
 }
 
 .merge__word--conflict {
-  background: rgba(240, 103, 79, 0.45);
+  background: color-mix(in srgb, var(--conflict) 45%, transparent);
 }
 
 .merge__status {
@@ -4903,9 +4942,9 @@ body.resize-drag * {
   z-index: 50;
   min-width: 230px;
   padding: 4px;
-  border: 1px solid #3a3d44;
+  border: 1px solid var(--border-strong);
   border-radius: 7px;
-  background: #202228;
+  background: var(--control);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 

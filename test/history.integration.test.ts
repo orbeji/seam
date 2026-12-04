@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { GitRunner, checkoutCommit, readRepositoryHistory } from '../src/core/git'
+import { cherryPickCommit, GitRunner, checkoutCommit, readRepositoryHistory } from '../src/core/git'
 import { createRepository, SampleRepository } from './fixtures/repository'
 
 /**
@@ -111,6 +111,62 @@ describe('readRepositoryHistory', () => {
       head: 'main',
       headOid: null
     })
+  })
+})
+
+describe('cherryPickCommit', () => {
+  it('replays a commit from another branch on top of the current one', async () => {
+    const repo = await createRepository()
+    repositories.push(repo)
+
+    repo.write('base.txt', 'base\n')
+    await repo.git(['add', '.'])
+    await repo.git(['commit', '-qm', 'Base'])
+
+    await repo.git(['checkout', '-qb', 'feature'])
+    repo.write('feature.txt', 'feature\n')
+    await repo.git(['add', '.'])
+    await repo.git(['commit', '-qm', 'Feature work'])
+    const feature = (await repo.git(['rev-parse', 'HEAD'])).trim()
+
+    await repo.git(['checkout', '-q', 'main'])
+    const outcome = await cherryPickCommit(runner, repo.path, feature)
+
+    expect(outcome.ok).toBe(true)
+    expect(outcome.conflicts).toBe(0)
+    expect(outcome.operation).toBeNull()
+    expect(repo.read('feature.txt')).toBe('feature\n')
+    const subjects = await repo.git(['log', '--format=%s', '-2'])
+    expect(subjects.trim().split('\n')).toEqual(['Feature work', 'Base'])
+    // The original commit stays on the feature branch.
+    await expect(repo.git(['rev-parse', 'feature'])).resolves.toBe(`${feature}\n`)
+  })
+
+  it('leaves a conflicted cherry-pick in progress for the conflicts screen', async () => {
+    const repo = await createRepository()
+    repositories.push(repo)
+
+    repo.write('f.txt', 'base\n')
+    await repo.git(['add', '.'])
+    await repo.git(['commit', '-qm', 'Base'])
+
+    await repo.git(['checkout', '-qb', 'feature'])
+    repo.write('f.txt', 'feature\n')
+    await repo.git(['add', '.'])
+    await repo.git(['commit', '-qm', 'Feature work'])
+    const feature = (await repo.git(['rev-parse', 'HEAD'])).trim()
+
+    await repo.git(['checkout', '-q', 'main'])
+    repo.write('f.txt', 'main\n')
+    await repo.git(['add', '.'])
+    await repo.git(['commit', '-qm', 'Main work'])
+
+    const outcome = await cherryPickCommit(runner, repo.path, feature)
+
+    expect(outcome.ok).toBe(false)
+    expect(outcome.conflicts).toBe(1)
+    expect(outcome.operation).toBe('cherry-pick')
+    expect(repo.read('f.txt')).toContain('<<<<<<<')
   })
 })
 

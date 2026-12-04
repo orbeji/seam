@@ -125,14 +125,17 @@ describe('cloning a repository from the tab strip', () => {
     expect(existsSync(join(target, '.git'))).toBe(true)
     expect(readFileSync(join(target, 'a.txt'), 'utf8').trim()).toBe('first')
 
-    // Closing the tab leaves the repository in the arrow's reopen list.
+    // Closing the tab leaves the repository in the arrow's reopen list, at the
+    // top because it was the one opened most recently.
     await page.click('[data-testid=repo-tab-close]')
     await page.waitForSelector('[data-testid=repo-tab]', { state: 'detached' })
     await page.click('[data-testid=repo-reopen]')
     await page.waitForSelector('[data-testid=repo-reopen-menu]')
     const reopenText = await page.locator('[data-testid=repo-reopen-menu]').innerText()
-    expect(reopenText).toContain('RECENTLY CLOSED')
+    expect(reopenText).toContain('RECENT REPOSITORIES')
     expect(reopenText).toContain(target)
+    const firstReopen = await page.locator('[data-testid=repo-reopen-item]').first().innerText()
+    expect(firstReopen).toContain(target)
 
     await page.click('[data-testid=repo-reopen-item]')
     await waitFor(

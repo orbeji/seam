@@ -569,6 +569,8 @@ export default function App() {
   const [mergeBusy, setMergeBusy] = useState(false)
   const [mergeError, setMergeError] = useState<string | null>(null)
   const [mergeOutcome, setMergeOutcome] = useState<MergeOutcome | null>(null)
+  // The branch the dialog was opened for, such as one picked in the history.
+  const [mergeInitialSource, setMergeInitialSource] = useState<string | null>(null)
 
   // The GitFlow popup and what its last finish did. A finish that stops on a
   // conflict is resumed after the merge commit, through the ref below.
@@ -681,6 +683,10 @@ export default function App() {
       setActiveRepo(repo)
       setOpenRepos((current) => (current.includes(repo) ? current : [...current, repo]))
       setClosedRepos((current) => current.filter((entry) => entry !== repo))
+      // Switching tabs counts as opening the repository again, so the reopen
+      // menu keeps them in the order they were last opened rather than the
+      // order they happened to be picked from disk.
+      void window.seam.rememberRecentRepository(repo).then(setRecent)
 
       // A tab that has been read before comes back exactly as it was left: the
       // lists, the graph and the open file are on screen before Git runs again.
@@ -1301,12 +1307,13 @@ export default function App() {
   )
 
   /** Opens the merge dialog and reads the branches it can merge in. */
-  const openMerge = useCallback(async () => {
+  const openMerge = useCallback(async (source: string | null = null) => {
     const repo = repoRef.current
     if (repo === null) return
     setMergeView({ state: 'loading' })
     setMergeError(null)
     setMergeOutcome(null)
+    setMergeInitialSource(source)
     const result = await window.seam.readMergeState(repo)
     if (result.ok) setMergeView({ state: 'ready', data: result.value })
     else {
@@ -1353,6 +1360,38 @@ export default function App() {
       }
     },
     [mergeView, refresh, loadBranches, openConflicts, showSyncNotice, t]
+  )
+
+  /** Replays one commit from another branch on top of the current one. */
+  const cherryPick = useCallback(
+    async (commit: HistoryCommit) => {
+      const repo = repoRef.current
+      if (repo === null) return
+      const result = await window.seam.cherryPickCommit({ repo, commit: commit.oid })
+      if (!result.ok) {
+        showSyncNotice('error', result.message)
+        return
+      }
+
+      const outcome = result.value
+      await Promise.all([refresh(), loadBranches(), loadHistory()])
+      if (outcome.ok) {
+        showSyncNotice(
+          'ok',
+          t('history.cherryPick.done', { id: commit.shortId, subject: commit.subject })
+        )
+        return
+      }
+      if (outcome.operation !== null || outcome.conflicts > 0) {
+        await openConflicts()
+        return
+      }
+      showSyncNotice(
+        'error',
+        outcome.output === '' ? t('history.cherryPick.failed') : outcome.output
+      )
+    },
+    [refresh, loadBranches, loadHistory, openConflicts, showSyncNotice, t]
   )
 
   /** Reads the GitFlow configuration and opens the popup on the right face. */
@@ -2675,6 +2714,7 @@ export default function App() {
         onCheckoutBranch={(branch) => void checkoutBranch(branch)}
         onRenameBranch={renameBranch}
         onDeleteBranch={deleteBranch}
+        onMergeBranch={(source) => void openMerge(source)}
         branchBusy={branchBusy}
         branches={branches}
         loadingBranches={loadingBranches}
@@ -2713,6 +2753,8 @@ export default function App() {
               onToggleExpanded={toggleHistoryExpanded}
               loadingMore={historyLoadingMore}
               onLoadMore={() => void loadMoreHistory()}
+              onCherryPick={(commit) => void cherryPick(commit)}
+              onMerge={(source) => void openMerge(source)}
             />
           </aside>
         )}
@@ -3056,6 +3098,7 @@ export default function App() {
           busy={mergeBusy}
           error={mergeError}
           outcome={mergeOutcome}
+          initialSource={mergeInitialSource}
           onMerge={(source, strategy, message) => void performMerge(source, strategy, message)}
           onResolve={() => {
             setMergeView(null)
@@ -3066,6 +3109,7 @@ export default function App() {
             setMergeView(null)
             setMergeError(null)
             setMergeOutcome(null)
+            setMergeInitialSource(null)
           }}
         />
       )}

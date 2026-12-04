@@ -4,6 +4,7 @@
 export type * from '../../shared/git'
 export * from './branch'
 export * from './changes'
+export * from './cherry-pick'
 export * from './clone'
 export * from './commit'
 export * from './commit-diff'

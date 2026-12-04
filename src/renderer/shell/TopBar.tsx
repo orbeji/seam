@@ -53,6 +53,8 @@ interface TopBarProps {
   readonly onRenameBranch: (name: string, newName: string) => Promise<boolean>
   /** Deletes a local branch; resolves true when it was deleted. */
   readonly onDeleteBranch: (name: string, force: boolean) => Promise<boolean>
+  /** Opens the merge dialog with this branch already picked. */
+  readonly onMergeBranch: (name: string) => void
   /** A branch operation is running, so its context menu waits. */
   readonly branchBusy: boolean
   /** Called to load the branch list. */
@@ -265,6 +267,7 @@ export default function TopBar({
   onCheckoutBranch,
   onRenameBranch,
   onDeleteBranch,
+  onMergeBranch,
   branchBusy,
   onLoadBranches,
   branches,
@@ -592,6 +595,20 @@ export default function TopBar({
             >
               {context.mode === 'menu' ? (
                 <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar__menu-item"
+                    disabled={branchBusy || contextIsCurrent}
+                    title={contextIsCurrent ? t('branch.mergeCurrent') : undefined}
+                    onClick={() => {
+                      setBranchMenuOpen(false)
+                      setContext(null)
+                      onMergeBranch(context.name)
+                    }}
+                  >
+                    {t('branch.merge')}
+                  </button>
                   <button
                     type="button"
                     role="menuitem"

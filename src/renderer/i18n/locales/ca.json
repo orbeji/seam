@@ -66,7 +66,6 @@
     "close": "Tanca {{repo}}",
     "add": "Afegeix un repositori",
     "reopen": "Reobre un repositori",
-    "closed": "Tancats recentment",
     "none": "No hi ha repositoris per reobrir."
   },
   "status": {
@@ -133,6 +132,15 @@
       "doneBranch": "Heu canviat a la branca {{branch}}.",
       "failed": "Git no ha pogut canviar a aquest commit.",
       "hint": "Feu doble clic per canviar a aquest commit."
+    },
+    "menu": {
+      "label": "Accions del commit",
+      "cherryPick": "Aplica el commit (cherry-pick)",
+      "mergeBranch": "Fusiona {{branch}} a {{target}}"
+    },
+    "cherryPick": {
+      "done": "S'ha aplicat el commit {{id}}: {{subject}}.",
+      "failed": "Git no ha pogut aplicar aquest commit (cherry-pick)."
     },
     "maximize": "Maximitza",
     "restore": "Restaura la mida",
@@ -368,6 +376,12 @@
     "contextMenu": "Més accions per a aquest conflicte",
     "applyAll": "Aplica els resolts",
     "resolveSimple": "Resol conflictes simples",
+    "applyAllHint": "Aplica alhora tots els canvis no conflictius. Els conflictes queden perquè els resolguis tu.",
+    "fromLeftHint": "Aplica només els canvis no conflictius del teu costat. Els conflictes queden perquè els resolguis tu.",
+    "fromRightHint": "Aplica només els canvis no conflictius de l'altre costat. Els conflictes queden perquè els resolguis tu.",
+    "resolveSimpleHint": "Resol els conflictes que es poden combinar paraula a paraula. La resta queden per a tu.",
+    "nothingToApply": "No hi ha res pendent d'aplicar.",
+    "nothingSimple": "No hi ha conflictes simples per resoldre.",
     "resolveAllFirst": "Resol tots els conflictes abans d'aplicar.",
     "apply": "Aplica els canvis",
     "save": "Desa",
@@ -650,6 +664,8 @@
     "saveRename": "Reanomena la branca",
     "cancel": "Cancel·la",
     "delete": "Elimina",
+    "merge": "Fusiona a la branca actual",
+    "mergeCurrent": "Aquesta ja és la branca actual.",
     "deleteCurrent": "Fes checkout d'una altra branca abans d'eliminar aquesta.",
     "deleteExplain": "Git només elimina una branca quan els seus commits ja estan fusionats. Forçar l'eliminació descarta els commits no fusionats.",
     "force": "Elimina-la encara que els seus commits no estiguin fusionats",

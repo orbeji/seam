@@ -62,6 +62,34 @@ function lineNumber(line: number | null): number | null {
   return line === null ? null : line + 1
 }
 
+/** The three cells of a merge row. */
+export type MergeCell = 'left' | 'result' | 'right'
+
+/**
+ * The class that colours one cell. A conflict side is red only while it is
+ * still waiting: once the user accepts or ignores it, the cell falls back to
+ * the ordinary added/modified/deleted tone. An ignored side has no tone at all,
+ * because its change was discarded. The result is red only while both sides are
+ * still pending, so settling one side removes the conflict there too.
+ */
+export function rowCellTone(row: MergeRow, cell: MergeCell): string {
+  if (cell === 'left' && row.leftState === 'ignored') return ''
+  if (cell === 'right' && row.rightState === 'ignored') return ''
+  if (row.kind === 'conflict' && !row.edited) {
+    const unresolved =
+      cell === 'left'
+        ? row.leftState === 'pending'
+        : cell === 'right'
+          ? row.rightState === 'pending'
+          : row.leftState === 'pending' && row.rightState === 'pending'
+    if (unresolved) return ' merge__cell--conflict'
+  }
+  const text = cell === 'left' ? row.leftText : cell === 'right' ? row.rightText : row.resultText
+  if (text === null) return row.baseText === null ? '' : ' merge__cell--deleted'
+  if (row.baseText === null) return ' merge__cell--added'
+  return text === row.baseText ? '' : ' merge__cell--modified'
+}
+
 /**
  * Builds the rows from the current state. Every region spans as many rows as
  * its longest side, padded with hatching on the shorter ones, so the panes stay

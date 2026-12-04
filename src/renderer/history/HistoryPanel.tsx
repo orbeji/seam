@@ -23,7 +23,8 @@ import type {
 } from '../../shared/git'
 import { splitPath } from '../paths'
 import { followResizeDrag } from '../resize-drag'
-import { checkoutTarget, type CheckoutTarget } from './checkout'
+import { isSecondaryPress } from '../secondary-click'
+import { canCherryPick, checkoutTarget, mergeSources, type CheckoutTarget } from './checkout'
 import { layoutGraph, type GraphColor, type GraphEdge, type GraphRow } from './graph'
 
 /** What the history panel is doing: reading, showing, or explaining a failure. */
@@ -56,6 +57,23 @@ interface HistoryPanelProps {
   readonly loadingMore: boolean
   /** Reads the next page when the list reaches its end. */
   readonly onLoadMore: () => void
+  /** Replays one commit from another branch on top of the current one. */
+  readonly onCherryPick: (commit: HistoryCommit) => void
+  /** Opens the merge dialog with a branch from this commit already picked. */
+  readonly onMerge: (source: string) => void
+}
+
+/** The commit context menu and the actions it offers. */
+interface CommitMenu {
+  readonly commit: HistoryCommit
+  readonly x: number
+  readonly y: number
+  /** Whether the commit sits outside the current branch. */
+  readonly cherryPick: boolean
+  /** Branches on the commit that can be merged into the current one. */
+  readonly sources: readonly string[]
+  /** The checked-out branch the merge would land on. */
+  readonly target: string
 }
 
 /** What the checkout confirmation needs to know about the picked commit. */
@@ -527,9 +545,12 @@ export function HistoryPanel({
   expanded,
   onToggleExpanded,
   loadingMore,
-  onLoadMore
+  onLoadMore,
+  onCherryPick,
+  onMerge
 }: HistoryPanelProps) {
   const { t, i18n } = useTranslation()
+  const [menu, setMenu] = useState<CommitMenu | null>(null)
   const [checkoutPrompt, setCheckoutPrompt] = useState<CheckoutPrompt | null>(null)
   const [checkoutBusy, setCheckoutBusy] = useState(false)
   const [checkoutError, setCheckoutError] = useState<string | null>(null)
@@ -548,6 +569,48 @@ export function HistoryPanel({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [checkoutPrompt, checkoutBusy])
+
+  // The commit menu closes on a click outside it, on Escape, and when the
+  // window loses focus, so it never lingers over another row.
+  useEffect(() => {
+    if (menu === null) return
+    const close = (event: MouseEvent): void => {
+      // The secondary press that opens the menu must not close it again, and a
+      // press inside the menu belongs to the action the user is picking.
+      if (isSecondaryPress(event) || event.button !== 0) return
+      const target = event.target
+      if (target instanceof Element && target.closest('.history__context-menu')) return
+      setMenu(null)
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setMenu(null)
+    }
+    let blurTimer: ReturnType<typeof setTimeout> | null = null
+    const onBlur = (): void => {
+      if (blurTimer !== null) clearTimeout(blurTimer)
+      blurTimer = setTimeout(() => {
+        blurTimer = null
+        if (!document.hasFocus()) setMenu(null)
+      }, 120)
+    }
+    const onFocus = (): void => {
+      if (blurTimer !== null) {
+        clearTimeout(blurTimer)
+        blurTimer = null
+      }
+    }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+      if (blurTimer !== null) clearTimeout(blurTimer)
+    }
+  }, [menu])
 
   const layout = useMemo(
     () => (view.state === 'ready' ? layoutGraph(view.data.commits) : null),
@@ -748,6 +811,29 @@ export function HistoryPanel({
     void prepareCheckout(commit)
   }
 
+  /** Opens the commit's menu with only the actions it can actually run. */
+  const openCommitMenu = (event: ReactMouseEvent<HTMLElement>, commit: HistoryCommit): void => {
+    if (!isSecondaryPress(event) || view.state !== 'ready') return
+    event.preventDefault()
+    const target = view.data.head
+    const cherryPick = canCherryPick(view.data.commits, view.data.headOid, commit.oid)
+    const sources = mergeSources(commit, target)
+    if (!cherryPick && sources.length === 0) return
+
+    // The menu must fit on screen even when the pointer is at its edge.
+    const width = 280
+    const height = 12 + (cherryPick ? 34 : 0) + sources.length * 34
+    const margin = 8
+    setMenu({
+      commit,
+      cherryPick,
+      sources,
+      target: target ?? '',
+      x: Math.max(margin, Math.min(event.clientX, window.innerWidth - width - margin)),
+      y: Math.max(margin, Math.min(event.clientY, window.innerHeight - height - margin))
+    })
+  }
+
   const checkoutBranch =
     checkoutPrompt !== null && checkoutPrompt.target.kind === 'branch'
       ? checkoutPrompt.target
@@ -887,6 +973,8 @@ export function HistoryPanel({
                           title={t('history.checkout.hint')}
                           onClick={() => onSelect(commit)}
                           onDoubleClick={() => beginCheckout(commit)}
+                          onContextMenu={(event) => openCommitMenu(event, commit)}
+                          onMouseDown={(event) => openCommitMenu(event, commit)}
                         >
                           <GraphCell row={row} lanes={layout.lanes} refs={commit.refs} />
                           <time
@@ -954,6 +1042,47 @@ export function HistoryPanel({
           )}
         </div>
       </div>
+
+      {menu !== null && (
+        <div
+          className="history__context-menu"
+          role="menu"
+          aria-label={t('history.menu.label')}
+          data-testid="history-context-menu"
+          style={{ left: menu.x, top: menu.y }}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          {menu.cherryPick && (
+            <button
+              type="button"
+              role="menuitem"
+              className="history__context-action"
+              data-testid="history-cherry-pick"
+              onClick={() => {
+                onCherryPick(menu.commit)
+                setMenu(null)
+              }}
+            >
+              {t('history.menu.cherryPick')}
+            </button>
+          )}
+          {menu.sources.map((source) => (
+            <button
+              type="button"
+              role="menuitem"
+              className="history__context-action"
+              key={source}
+              data-testid="history-merge-branch"
+              onClick={() => {
+                onMerge(source)
+                setMenu(null)
+              }}
+            >
+              {t('history.menu.mergeBranch', { branch: source, target: menu.target })}
+            </button>
+          ))}
+        </div>
+      )}
 
       {checkoutPrompt !== null && (
         <div

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { repositoryName } from './repository-name'
+import { reopenRepositories } from './reopen-list'
 
 interface RepositoryTabsProps {
   /** The repositories whose tabs are open, in the order they were opened. */
@@ -76,12 +77,9 @@ export default function RepositoryTabs({
     }
   }, [addOpen, reopenOpen])
 
-  const openSet = new Set(open)
-  const closedAvailable = closed.filter((repo) => !openSet.has(repo))
-  const recentAvailable = recent.filter(
-    (repo) => !openSet.has(repo) && !closedAvailable.includes(repo)
-  )
-  const hasRestorable = closedAvailable.length > 0 || recentAvailable.length > 0
+  const reopenable = reopenRepositories(recent, closed, open)
+  const recentSet = new Set(recent)
+  const hasRestorable = reopenable.length > 0
 
   const restore = (repo: string): void => {
     setReopenOpen(false)
@@ -191,30 +189,10 @@ export default function RepositoryTabs({
             <div className="repobar__menu" role="menu" data-testid="repo-reopen-menu">
               {!hasRestorable && <p className="repobar__menu-title">{t('repoTabs.none')}</p>}
 
-              {closedAvailable.length > 0 && (
-                <>
-                  <p className="repobar__menu-title">{t('repoTabs.closed')}</p>
-                  {closedAvailable.map((repo) => (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="repobar__menu-item"
-                      data-testid="repo-reopen-item"
-                      key={repo}
-                      title={repo}
-                      onClick={() => restore(repo)}
-                    >
-                      <span className="repobar__menu-name">{repositoryName(repo)}</span>
-                      <span className="repobar__menu-path">{repo}</span>
-                    </button>
-                  ))}
-                </>
-              )}
-
-              {recentAvailable.length > 0 && (
+              {hasRestorable && (
                 <>
                   <p className="repobar__menu-title">{t('changes.recent')}</p>
-                  {recentAvailable.map((repo) => (
+                  {reopenable.map((repo) => (
                     <div className="repobar__menu-row" key={repo}>
                       <button
                         type="button"
@@ -227,30 +205,32 @@ export default function RepositoryTabs({
                         <span className="repobar__menu-name">{repositoryName(repo)}</span>
                         <span className="repobar__menu-path">{repo}</span>
                       </button>
-                      <button
-                        type="button"
-                        className="repobar__menu-remove"
-                        data-testid="repo-recent-remove"
-                        aria-label={t('topbar.repo.remove')}
-                        title={t('topbar.repo.remove')}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onRemoveRecent(repo)
-                        }}
-                      >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 12 12"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          aria-hidden="true"
+                      {recentSet.has(repo) && (
+                        <button
+                          type="button"
+                          className="repobar__menu-remove"
+                          data-testid="repo-recent-remove"
+                          aria-label={t('topbar.repo.remove')}
+                          title={t('topbar.repo.remove')}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            onRemoveRecent(repo)
+                          }}
                         >
-                          <path d="M3.5 3.5l5 5M8.5 3.5l-5 5" />
-                        </svg>
-                      </button>
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 12 12"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.4"
+                            strokeLinecap="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3.5 3.5l5 5M8.5 3.5l-5 5" />
+                          </svg>
+                        </button>
+                      )}
                     </div>
                   ))}
                 </>

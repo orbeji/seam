@@ -13,6 +13,7 @@ import type {
   AddWorktreeRequest,
   CheckoutBranchRequest,
   CheckoutCommitRequest,
+  CherryPickRequest,
   CloneRequest,
   CommitFileComparisonRequest,
   CommitRequest,
@@ -291,6 +292,14 @@ function parseCheckoutBranch(value: unknown): CheckoutBranchRequest | null {
 
 /** Narrows an IPC payload to checking out one commit. */
 function parseCheckoutCommit(value: unknown): CheckoutCommitRequest | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { repo, commit } = value as Record<string, unknown>
+  if (typeof repo !== 'string' || typeof commit !== 'string' || commit === '') return null
+  return { repo, commit }
+}
+
+/** Narrows an IPC payload to cherry-picking one commit. */
+function parseCherryPick(value: unknown): CherryPickRequest | null {
   if (typeof value !== 'object' || value === null) return null
   const { repo, commit } = value as Record<string, unknown>
   if (typeof repo !== 'string' || typeof commit !== 'string' || commit === '') return null
@@ -623,6 +632,11 @@ export function registerRepositoryHandlers(
 
   ipcMain.handle(IPC_CHANNELS.listRecentRepositories, () => recent.list())
 
+  ipcMain.handle(IPC_CHANNELS.rememberRecentRepository, (_event, repo: unknown) => {
+    if (typeof repo === 'string' && repo !== '') recent.remember(repo)
+    return recent.list()
+  })
+
   ipcMain.handle(IPC_CHANNELS.removeRecentRepository, (_event, repo: unknown) => {
     if (typeof repo !== 'string') {
       return { ok: false, code: 'unknown', message: 'Invalid repository path' }
@@ -809,6 +823,14 @@ export function registerRepositoryHandlers(
       return { ok: false, code: 'unknown', message: 'Invalid checkout request' }
     }
     return service.checkoutCommit(parsed.repo, parsed.commit)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.cherryPickCommit, (_event, request: unknown) => {
+    const parsed = parseCherryPick(request)
+    if (parsed === null) {
+      return { ok: false, code: 'unknown', message: 'Invalid cherry-pick request' }
+    }
+    return service.cherryPickCommit(parsed.repo, parsed.commit)
   })
 
   ipcMain.handle(IPC_CHANNELS.readCommitFileComparison, (_event, request: unknown) => {

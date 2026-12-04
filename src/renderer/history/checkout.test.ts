@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest'
-import { checkoutRelation, checkoutTarget, type CheckoutCandidate } from './checkout'
+import {
+  canCherryPick,
+  checkoutRelation,
+  checkoutTarget,
+  mergeSources,
+  type CheckoutCandidate
+} from './checkout'
 import type { GraphCommit } from './graph'
 
 const commits: GraphCommit[] = [
@@ -61,6 +67,40 @@ describe('checkoutTarget', () => {
       kind: 'commit',
       relation: 'other'
     })
+  })
+})
+
+describe('canCherryPick', () => {
+  it('offers the action for a commit outside the current branch', () => {
+    expect(canCherryPick(commits, 'main', 'feature')).toBe(true)
+    expect(canCherryPick(commits, 'main', 'not-shown')).toBe(true)
+  })
+
+  it('leaves the action out for HEAD and its ancestors', () => {
+    expect(canCherryPick(commits, 'main', 'main')).toBe(false)
+    expect(canCherryPick(commits, 'main', 'base')).toBe(false)
+  })
+})
+
+describe('mergeSources', () => {
+  it('lists local and remote branches, leaving the current branch out', () => {
+    const commit = candidate('tip', [
+      { name: 'main', kind: 'head' },
+      { name: 'feature/x', kind: 'branch' },
+      { name: 'origin/feature/x', kind: 'remote' },
+      { name: 'v1', kind: 'tag' }
+    ])
+    expect(mergeSources(commit, 'main')).toEqual(['feature/x', 'origin/feature/x'])
+  })
+
+  it('does not repeat a branch and offers nothing on a detached HEAD', () => {
+    const commit = candidate('tip', [
+      { name: 'feature/x', kind: 'branch' },
+      { name: 'feature/x', kind: 'branch' }
+    ])
+    expect(mergeSources(commit, 'main')).toEqual(['feature/x'])
+    expect(mergeSources(commit, 'feature/x')).toEqual([])
+    expect(mergeSources(commit, null)).toEqual([])
   })
 })
 

@@ -205,6 +205,24 @@ describe('finishOperation', () => {
     expect(await head(seam)).toBe(await head(terminal))
   })
 
+  it('skips a cherry-pick that became empty after resolving its conflict', async () => {
+    const repo = await cherryPickConflicted()
+    const before = await head(repo)
+
+    // Resolving to the current tree leaves nothing for Git to commit, so
+    // `cherry-pick --continue` would stop with "the previous cherry-pick is
+    // now empty" and ask for --skip.
+    repo.write('f.txt', 'main\n')
+    await repo.git(['add', 'f.txt'])
+
+    const outcome = await finishOperation(runner, repo.path)
+
+    expect(outcome).toMatchObject({ finished: true, failed: false, operation: null, conflicts: 0 })
+    expect(await head(repo)).toBe(before)
+    expect(await detectOperation(runner, repo.path)).toBeNull()
+    expect((await repo.git(['status', '--short'])).trim()).toBe('')
+  })
+
   it('finishes a revert, like the terminal', async () => {
     const seam = await revertConflicted()
     const terminal = await revertConflicted()

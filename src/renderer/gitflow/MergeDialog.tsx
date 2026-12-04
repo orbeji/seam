@@ -11,6 +11,8 @@ interface MergeDialogProps {
   readonly error: string | null
   /** What the last merge did when it did not simply land. */
   readonly outcome: MergeOutcome | null
+  /** The branch the dialog opens with already chosen, when one was picked. */
+  readonly initialSource?: string | null
   readonly onMerge: (source: string, strategy: MergeStrategy, message: string) => void
   /** Opens the conflicts list when the merge stopped on one. */
   readonly onResolve: () => void
@@ -27,12 +29,14 @@ export default function MergeDialog({
   busy,
   error,
   outcome,
+  initialSource,
   onMerge,
   onResolve,
   onClose
 }: MergeDialogProps) {
   const { t } = useTranslation()
-  const [source, setSource] = useState('')
+  // The branch the user picked, or null while the preselected one still applies.
+  const [pickedSource, setPickedSource] = useState<string | null>(null)
   const [strategy, setStrategy] = useState<MergeStrategy>('merge-commit')
   const [message, setMessage] = useState('')
   const [touched, setTouched] = useState(false)
@@ -50,6 +54,10 @@ export default function MergeDialog({
     ...(state?.local ?? []).filter((branch) => branch !== current),
     ...(state?.remote ?? [])
   ]
+  // The preselected branch only applies once the state has loaded and the
+  // branch is actually a candidate, so a stale pick cannot be submitted.
+  const wanted = initialSource ?? ''
+  const source = pickedSource ?? (candidates.includes(wanted) ? wanted : '')
   const blocked =
     state === null ||
     busy ||
@@ -57,7 +65,7 @@ export default function MergeDialog({
     state.dirty ||
     current === null ||
     candidates.length === 0
-  const canSubmit = !blocked && source !== ''
+  const canSubmit = !blocked && candidates.includes(source)
 
   const submit = (): void => {
     setTouched(true)
@@ -101,7 +109,7 @@ export default function MergeDialog({
               value={source}
               autoFocus
               disabled={busy || state.operation !== null}
-              onChange={(event) => setSource(event.target.value)}
+              onChange={(event) => setPickedSource(event.target.value)}
             >
               <option value="">{t('merge.choose')}</option>
               {candidates.map((branch) => (

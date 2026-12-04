@@ -92,6 +92,19 @@ export async function readMergeMessage(runner: GitRunner, repo: string): Promise
 }
 
 /**
+ * Whether the index holds a change Git could commit. A cherry-pick or revert
+ * whose conflict was resolved to the current tree leaves the index clean; Git
+ * then refuses `--continue` because the commit would be empty.
+ */
+async function hasStagedChanges(runner: GitRunner, repo: string): Promise<boolean> {
+  const status = await readStatus(runner, repo)
+  return status.entries.some((entry) => {
+    if (entry.kind === 'untracked' || entry.kind === 'unmerged') return false
+    return entry.x !== '.'
+  })
+}
+
+/**
  * Finishes the operation in progress.
  *
  * A merge is not continued: the phase's decision is that Accept and finish
@@ -132,7 +145,21 @@ export async function finishOperation(
     }
   }
 
-  return runClosing(runner, repo, [operation, '--continue'])
+  const outcome = await runClosing(runner, repo, [operation, '--continue'])
+  // Resolving every conflict to the current tree leaves nothing to commit.
+  // Git stops and asks whether to skip or commit an empty commit; Seam skips
+  // it, which is what the terminal advice recommends, and lets the operation
+  // continue or finish.
+  if (
+    outcome.failed &&
+    outcome.operation === operation &&
+    outcome.conflicts === 0 &&
+    (operation === 'cherry-pick' || operation === 'revert') &&
+    !(await hasStagedChanges(runner, repo))
+  ) {
+    return runClosing(runner, repo, [operation, '--skip'])
+  }
+  return outcome
 }
 
 /** Skips the commit that stopped a rebase, cherry-pick or revert. */

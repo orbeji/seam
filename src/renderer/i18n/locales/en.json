@@ -66,7 +66,6 @@
     "close": "Close {{repo}}",
     "add": "Add a repository",
     "reopen": "Reopen a repository",
-    "closed": "Recently closed",
     "none": "No repositories to reopen."
   },
   "status": {
@@ -133,6 +132,15 @@
       "doneBranch": "Checked out branch {{branch}}.",
       "failed": "Git could not check out this commit.",
       "hint": "Double-click to check out this commit."
+    },
+    "menu": {
+      "label": "Commit actions",
+      "cherryPick": "Cherry-pick commit",
+      "mergeBranch": "Merge {{branch}} into {{target}}"
+    },
+    "cherryPick": {
+      "done": "Cherry-picked commit {{id}}: {{subject}}.",
+      "failed": "Git could not cherry-pick this commit."
     },
     "maximize": "Maximize",
     "restore": "Restore size",
@@ -404,6 +412,12 @@
     "contextMenu": "More actions for this conflict",
     "applyAll": "Apply resolved",
     "resolveSimple": "Resolve simple conflicts",
+    "applyAllHint": "Applies every non-conflicting change at once. Conflicts are left for you to resolve.",
+    "fromLeftHint": "Applies only the non-conflicting changes from your side. Conflicts are left for you to resolve.",
+    "fromRightHint": "Applies only the non-conflicting changes from their side. Conflicts are left for you to resolve.",
+    "resolveSimpleHint": "Resolves the conflicts that can be merged word by word. Other conflicts are left for you.",
+    "nothingToApply": "There is nothing pending to apply.",
+    "nothingSimple": "There are no simple conflicts to resolve.",
     "resolveAllFirst": "Resolve every conflict before applying.",
     "apply": "Apply changes",
     "save": "Save",
@@ -650,6 +664,8 @@
     "saveRename": "Rename branch",
     "cancel": "Cancel",
     "delete": "Delete",
+    "merge": "Merge into current branch",
+    "mergeCurrent": "This is already the current branch.",
     "deleteCurrent": "Check out another branch before deleting this one.",
     "deleteExplain": "Git deletes a branch only when its commits are already merged. Forcing the delete throws the unmerged commits away.",
     "force": "Delete even if its commits are not merged",

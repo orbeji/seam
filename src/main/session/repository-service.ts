@@ -10,6 +10,7 @@ import {
   applyMerge as applyMergeResult,
   checkoutBranch as checkoutBranchInRepo,
   checkoutCommit as checkoutCommitInRepo,
+  cherryPickCommit as cherryPickCommitInRepo,
   clearPendingGitFlow,
   cloneRepository as cloneRepositoryInRepo,
   countPushCommits,
@@ -96,6 +97,7 @@ import type {
   StagingModel
 } from '../../shared/ipc'
 import type {
+  CherryPickOutcome,
   CommitChanges,
   CommitOutcome,
   ConflictAcceptOutcome,
@@ -835,6 +837,21 @@ export class RepositoryService {
   /** Checks out one commit with HEAD detached, as the history view asks. */
   checkoutCommit(repo: string, commit: string): Promise<IpcResult<null>> {
     return this.write(repo, () => checkoutCommitInRepo(this.runner, repo, commit))
+  }
+
+  /** Applies one commit from another branch on top of the checked-out one. */
+  async cherryPickCommit(repo: string, commit: string): Promise<IpcResult<CherryPickOutcome>> {
+    const opened = await this.open(repo)
+    if (!opened.ok) return opened
+
+    try {
+      return {
+        ok: true,
+        value: await cherryPickCommitInRepo(this.runner, repo, commit)
+      }
+    } catch (error) {
+      return failureFrom(error)
+    }
   }
 
   /** Creates a local branch, validating the name with Git first. */

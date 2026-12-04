@@ -68,6 +68,33 @@ export function checkoutTarget(
 }
 
 /**
+ * Whether a commit can be cherry-picked onto the current branch. A commit HEAD
+ * already reaches is left out: replaying it would duplicate work or do nothing.
+ * A commit outside the shown window counts as somewhere else, which keeps the
+ * action available when the graph was truncated.
+ */
+export function canCherryPick(
+  commits: readonly GraphCommit[],
+  headOid: string | null,
+  oid: string
+): boolean {
+  return checkoutRelation(commits, headOid, oid) === 'other'
+}
+
+/**
+ * The branches a commit carries that could be merged into the current branch,
+ * local first. The checked-out branch is left out, and a remote is offered by
+ * the name Git takes (`origin/main`).
+ */
+export function mergeSources(commit: CheckoutCandidate, head: string | null): string[] {
+  if (head === null) return []
+  const names = commit.refs
+    .filter((reference) => reference.kind === 'branch' || reference.kind === 'remote')
+    .map((reference) => reference.name)
+  return [...new Set(names)].filter((name) => name !== head)
+}
+
+/**
  * Says whether a commit is the current HEAD, an ancestor of it, or somewhere
  * else. The history view only reads a window of commits, so a parent that is not
  * in it stops the walk: the commit is then reported as `other`, which still

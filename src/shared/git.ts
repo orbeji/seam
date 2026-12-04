@@ -473,6 +473,18 @@ export interface MergeOutcome {
   readonly output: string
 }
 
+/** What came of cherry-picking a commit onto the checked-out branch. */
+export interface CherryPickOutcome {
+  /** Whether Git exited zero and left no operation behind. */
+  readonly ok: boolean
+  /** Files still unmerged when Git stopped on a conflict. */
+  readonly conflicts: number
+  /** The cherry-pick still in progress, or null when it finished. */
+  readonly operation: GitOperation | null
+  /** Everything Git printed, for the notification or the error dialog. */
+  readonly output: string
+}
+
 /**
  * What came of merging one worktree's changes into another branch. When the
  * target branch needed a temporary worktree, the merge may leave changes there

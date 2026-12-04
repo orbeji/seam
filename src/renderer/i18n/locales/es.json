@@ -66,7 +66,6 @@
     "close": "Cerrar {{repo}}",
     "add": "Añadir un repositorio",
     "reopen": "Reabrir un repositorio",
-    "closed": "Cerrados recientemente",
     "none": "No hay repositorios para reabrir."
   },
   "status": {
@@ -133,6 +132,15 @@
       "doneBranch": "Has cambiado a la rama {{branch}}.",
       "failed": "Git no pudo cambiar a este commit.",
       "hint": "Haz doble clic para cambiar a este commit."
+    },
+    "menu": {
+      "label": "Acciones del commit",
+      "cherryPick": "Aplicar commit (cherry-pick)",
+      "mergeBranch": "Fusionar {{branch}} en {{target}}"
+    },
+    "cherryPick": {
+      "done": "Se ha aplicado el commit {{id}}: {{subject}}.",
+      "failed": "Git no pudo aplicar este commit (cherry-pick)."
     },
     "maximize": "Maximizar",
     "restore": "Restaurar tamaño",
@@ -404,6 +412,12 @@
     "contextMenu": "Más acciones para este conflicto",
     "applyAll": "Aplicar resueltos",
     "resolveSimple": "Resolver conflictos simples",
+    "applyAllHint": "Aplica de una vez todos los cambios no conflictivos. Los conflictos quedan para que los resuelvas tú.",
+    "fromLeftHint": "Aplica solo los cambios no conflictivos de tu lado. Los conflictos quedan para que los resuelvas tú.",
+    "fromRightHint": "Aplica solo los cambios no conflictivos del otro lado. Los conflictos quedan para que los resuelvas tú.",
+    "resolveSimpleHint": "Resuelve los conflictos que se pueden combinar palabra a palabra. El resto queda para ti.",
+    "nothingToApply": "No hay nada pendiente que aplicar.",
+    "nothingSimple": "No hay conflictos simples que resolver.",
     "resolveAllFirst": "Resuelve todos los conflictos antes de aplicar.",
     "apply": "Aplicar cambios",
     "save": "Guardar",
@@ -650,6 +664,8 @@
     "saveRename": "Renombrar rama",
     "cancel": "Cancelar",
     "delete": "Eliminar",
+    "merge": "Fusionar en la rama actual",
+    "mergeCurrent": "Esta ya es la rama actual.",
     "deleteCurrent": "Haz checkout de otra rama antes de eliminar esta.",
     "deleteExplain": "Git solo elimina una rama cuando sus commits ya están fusionados. Forzar la eliminación descarta los commits sin fusionar.",
     "force": "Eliminar aunque sus commits no estén fusionados",

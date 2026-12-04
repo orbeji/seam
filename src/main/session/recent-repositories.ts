@@ -23,6 +23,9 @@ export class RecentRepositories {
   }
 
   remember(repo: string): void {
+    // Switching between open tabs asks to remember the same repository again;
+    // leaving the file alone keeps those switches from writing to disk.
+    if (this.paths[0] === repo) return
     this.paths = [repo, ...this.paths.filter((entry) => entry !== repo)].slice(0, LIMIT)
     this.save()
   }

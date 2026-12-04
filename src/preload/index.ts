@@ -2,6 +2,7 @@
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type {
+  CherryPickOutcome,
   CommitChanges,
   CommitOutcome,
   ConflictAcceptOutcome,
@@ -28,6 +29,7 @@ import {
   type BranchList,
   type CheckoutBranchRequest,
   type CheckoutCommitRequest,
+  type CherryPickRequest,
   type CloneRequest,
   type CommitDraftWriteRequest,
   type CommitFileComparisonRequest,
@@ -78,6 +80,8 @@ const seamApi: SeamApi = {
     ipcRenderer.invoke(IPC_CHANNELS.cloneRepository, request) as Promise<IpcResult<string>>,
   listRecentRepositories: () =>
     ipcRenderer.invoke(IPC_CHANNELS.listRecentRepositories) as Promise<string[]>,
+  rememberRecentRepository: (repo: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.rememberRecentRepository, repo) as Promise<string[]>,
   removeRecentRepository: (repo: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.removeRecentRepository, repo) as Promise<IpcResult<null>>,
   initialRepository: () =>
@@ -136,6 +140,10 @@ const seamApi: SeamApi = {
     >,
   checkoutCommit: (request: CheckoutCommitRequest) =>
     ipcRenderer.invoke(IPC_CHANNELS.checkoutCommit, request) as Promise<IpcResult<null>>,
+  cherryPickCommit: (request: CherryPickRequest) =>
+    ipcRenderer.invoke(IPC_CHANNELS.cherryPickCommit, request) as Promise<
+      IpcResult<CherryPickOutcome>
+    >,
   readCommitFileComparison: (request: CommitFileComparisonRequest) =>
     ipcRenderer.invoke(IPC_CHANNELS.readCommitFileComparison, request) as Promise<
       IpcResult<FileComparison>
