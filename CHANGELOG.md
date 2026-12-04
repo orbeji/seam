@@ -4,6 +4,36 @@ All notable changes to Seam are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-04
+
+### Added
+
+- The history graph has a right-click menu for commits. A commit outside the
+  checked-out branch can be cherry-picked onto it, keeping Git's subject as the
+  new commit's message; a conflict opens the conflicts screen as any other
+  operation does.
+- A commit's menu also lists the branches and remotes it carries and opens the
+  merge dialog with the chosen one already selected, so merging a branch no
+  longer means finding it again in the picker.
+- The repository arrow lists the repositories in the order they were last
+  opened, including the ones switched to from their tab, instead of separating
+  recently closed from recently used. The repositories still open stay as tabs.
+- The merge editor's bulk actions explain what they will do in a tooltip, and
+  say when there is nothing left for them to apply.
+
+### Changed
+
+- A conflict side in the merge editor stops being red once it is accepted or
+  ignored, and an ignored side loses its change tone. The result cell stops
+  being red once one side is settled, so the screen follows the work.
+- The conflicts screen and the merge editor take their colours from the theme
+  instead of fixed values, so they keep their contrast in the light theme.
+
+### Fixed
+
+- A cherry-pick or revert whose conflict is resolved to the current tree is
+  skipped rather than left stopping on Git's empty-commit question.
+
 ## [0.9.0] - 2026-12-02
 
 ### Added
