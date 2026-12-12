@@ -210,9 +210,7 @@ describe('mainWorktreePath', () => {
     const runner = fakeRunner()
     const root = await mainWorktreePath(runner as never, '/repo/feature')
 
-    expect(runner.calls.map((call) => call.args)).toEqual([
-      ['worktree', 'list', '--porcelain']
-    ])
+    expect(runner.calls.map((call) => call.args)).toEqual([['worktree', 'list', '--porcelain']])
     expect(runner.calls[0]?.options.readOnly).toBe(true)
     expect(root).toBe('/repo')
   })
