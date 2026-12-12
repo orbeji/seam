@@ -17,6 +17,7 @@ import {
   createBranch as createBranchInRepo,
   createCommit,
   deleteBranch as deleteBranchInRepo,
+  deleteUntrackedPaths,
   detectOperation,
   discardPaths,
   finishGitFlow as finishGitFlowInRepo,
@@ -30,6 +31,7 @@ import {
   listBranches as listBranchesInRepo,
   listWorktrees as listWorktreesInRepo,
   lockWorktree as lockWorktreeInRepo,
+  mainWorktreePath,
   mergeBranch as mergeBranchInRepo,
   mergeWorktree as mergeWorktreeInRepo,
   MINIMUM_GIT_VERSION,
@@ -290,6 +292,14 @@ export class RepositoryService {
    */
   discard(repo: string, paths: readonly string[]): Promise<IpcResult<null>> {
     return this.write(repo, () => discardPaths(this.runner, repo, paths))
+  }
+
+  /**
+   * Deletes untracked paths from the working tree. Git leaves anything in the
+   * index alone, so a path that is staged by the time this runs survives.
+   */
+  deleteUntracked(repo: string, paths: readonly string[]): Promise<IpcResult<null>> {
+    return this.write(repo, () => deleteUntrackedPaths(this.runner, repo, paths))
   }
 
   /**
@@ -748,6 +758,22 @@ export class RepositoryService {
         })
       )
       return { ok: true, value: { worktrees } }
+    } catch (error) {
+      return failureFrom(error)
+    }
+  }
+
+  /**
+   * Reads the folder of the repository's main worktree. A linked worktree
+   * resolves to the same folder, so the interface can keep one tab per
+   * repository and move between its worktrees inside it.
+   */
+  async readWorktreeRoot(repo: string): Promise<IpcResult<string>> {
+    const opened = await this.open(repo)
+    if (!opened.ok) return opened
+
+    try {
+      return { ok: true, value: await mainWorktreePath(this.runner, repo) }
     } catch (error) {
       return failureFrom(error)
     }

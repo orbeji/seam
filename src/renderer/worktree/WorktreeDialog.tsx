@@ -264,9 +264,10 @@ function ChangeCard({
 
 /**
  * Lists the worktrees Git registered for a repository and the changes each one
- * has pending. A worktree opens as a repository tab, where the full staging,
- * commit and push flow of the main window applies to it, and can be merged into
- * another branch or removed from here. Creation lives in its own form.
+ * has pending. Opening a worktree moves the repository's tab to it, where the
+ * full staging, commit and push flow of the main window applies, and it can be
+ * merged into another branch or removed from here. Creation lives in its own
+ * form.
  */
 export default function WorktreeDialog({
   worktrees,

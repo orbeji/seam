@@ -5,6 +5,7 @@
   },
   "topbar": {
     "refresh": "Actualizar estado",
+    "openFolder": "Abrir el repositorio en el explorador de archivos",
     "history": {
       "label": "Historial",
       "title": "Mostrar el grafo de commits",
@@ -224,7 +225,8 @@
     },
     "menu": {
       "label": "Acciones del archivo",
-      "discardAll": "Descartar todos los cambios"
+      "discardAll": "Descartar todos los cambios",
+      "delete": "Eliminar archivo"
     },
     "tree": {
       "show": "Mostrar árbol de carpetas",
@@ -677,10 +679,10 @@
   },
   "worktree": {
     "title": "Worktrees",
-    "explain": "Cada worktree es una carpeta independiente con su propia rama. Abre uno para preparar cambios, hacer commit, push y cualquier otra operación de Git en él.",
+    "explain": "Cada worktree es una carpeta independiente con su propia rama. Muévete entre ellos en la pestaña del repositorio para preparar cambios, hacer commit, push y cualquier otra operación de Git.",
     "new": "Nuevo worktree",
     "createTitle": "Nuevo worktree",
-    "createExplain": "Elige la carpeta y la rama que usará el nuevo worktree. Al crearlo se abrirá en su propia pestaña.",
+    "createExplain": "Elige la carpeta y la rama que usará el nuevo worktree. Al crearlo, la pestaña del repositorio cambiará a él.",
     "path": "Carpeta",
     "pathPlaceholder": "mi-cambio",
     "browse": "Elegir",
@@ -698,7 +700,7 @@
     "loading": "Leyendo los worktrees…",
     "none": "No hay worktrees.",
     "main": "principal",
-    "current": "pestaña actual",
+    "current": "mostrado",
     "detached": "HEAD separado",
     "locked": "bloqueado",
     "prunable": "eliminable",
@@ -714,9 +716,9 @@
     },
     "moreFiles": "… y {{count}} más",
     "open": "Abrir",
-    "opened": "Abrir",
-    "openHint": "Abre este worktree en una pestaña para preparar, confirmar y subir sus cambios.",
-    "alreadyOpen": "Este worktree ya es la pestaña abierta.",
+    "opened": "Mostrando",
+    "openHint": "Muestra este worktree en la pestaña del repositorio para preparar, confirmar y subir sus cambios.",
+    "alreadyOpen": "Este worktree ya se está mostrando.",
     "prune": "Limpiar",
     "pruneHint": "Elimina los registros de worktrees cuyas carpetas ya no existen.",
     "remove": "Eliminar",

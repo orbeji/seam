@@ -5,6 +5,7 @@
   },
   "topbar": {
     "refresh": "Refresh status",
+    "openFolder": "Open repository in file explorer",
     "history": {
       "label": "History",
       "title": "Show the commit graph",
@@ -224,7 +225,8 @@
     },
     "menu": {
       "label": "File actions",
-      "discardAll": "Discard all changes"
+      "discardAll": "Discard all changes",
+      "delete": "Delete file"
     },
     "tree": {
       "show": "Show folder tree",
@@ -677,10 +679,10 @@
   },
   "worktree": {
     "title": "Worktrees",
-    "explain": "Every worktree is a separate folder with its own checked-out branch. Open one to stage, commit, push and run every other Git action in it.",
+    "explain": "Every worktree is a separate folder with its own checked-out branch. Move between them in the repository's tab to stage, commit, push and run every other Git action.",
     "new": "New worktree",
     "createTitle": "New worktree",
-    "createExplain": "Choose the folder and the branch the new worktree checks out. It opens in its own tab when created.",
+    "createExplain": "Choose the folder and the branch the new worktree checks out. The repository's tab moves to it when created.",
     "path": "Folder",
     "pathPlaceholder": "my-change",
     "browse": "Browse",
@@ -698,7 +700,7 @@
     "loading": "Reading the worktrees…",
     "none": "There are no worktrees.",
     "main": "main",
-    "current": "current tab",
+    "current": "showing",
     "detached": "detached HEAD",
     "locked": "locked",
     "prunable": "prunable",
@@ -714,9 +716,9 @@
     },
     "moreFiles": "… and {{count}} more",
     "open": "Open",
-    "opened": "Open",
-    "openHint": "Open this worktree in a tab to stage, commit and push its changes.",
-    "alreadyOpen": "This worktree is already the open tab.",
+    "opened": "Showing",
+    "openHint": "Show this worktree in the repository's tab to stage, commit and push its changes.",
+    "alreadyOpen": "This worktree is already showing.",
     "prune": "Prune",
     "pruneHint": "Drop the records of worktrees whose folders no longer exist.",
     "remove": "Remove",

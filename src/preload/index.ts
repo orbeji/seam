@@ -90,6 +90,8 @@ const seamApi: SeamApi = {
     ipcRenderer.invoke(IPC_CHANNELS.readGitStatus) as Promise<IpcResult<GitStatus>>,
   openExternal: (url: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.openExternal, url) as Promise<IpcResult<null>>,
+  openFolder: (path: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.openFolder, path) as Promise<IpcResult<null>>,
   readRepositoryStatus: (repo: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.readRepositoryStatus, repo) as Promise<
       IpcResult<RepositorySnapshot>
@@ -108,6 +110,8 @@ const seamApi: SeamApi = {
     ipcRenderer.invoke(IPC_CHANNELS.unstageFiles, request) as Promise<IpcResult<null>>,
   discardFiles: (request: StagePathsRequest) =>
     ipcRenderer.invoke(IPC_CHANNELS.discardFiles, request) as Promise<IpcResult<null>>,
+  deleteUntrackedFiles: (request: StagePathsRequest) =>
+    ipcRenderer.invoke(IPC_CHANNELS.deleteUntrackedFiles, request) as Promise<IpcResult<null>>,
   writeHunks: (request: HunkWriteRequest) =>
     ipcRenderer.invoke(IPC_CHANNELS.writeHunks, request) as Promise<IpcResult<null>>,
   writeIndex: (request: IndexWriteRequest) =>
@@ -188,6 +192,8 @@ const seamApi: SeamApi = {
     ipcRenderer.invoke(IPC_CHANNELS.listBranches, repo) as Promise<IpcResult<BranchList>>,
   listWorktrees: (repo: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.listWorktrees, repo) as Promise<IpcResult<WorktreeList>>,
+  worktreeRoot: (repo: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.worktreeRoot, repo) as Promise<IpcResult<string>>,
   addWorktree: (request: AddWorktreeRequest) =>
     ipcRenderer.invoke(IPC_CHANNELS.addWorktree, request) as Promise<IpcResult<null>>,
   removeWorktree: (request: RemoveWorktreeRequest) =>

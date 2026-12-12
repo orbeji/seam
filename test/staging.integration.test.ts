@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: MIT
 
-import { mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { GitRunner, discardPaths, stagePaths, unstagePaths } from '../src/core/git'
+import {
+  deleteUntrackedPaths,
+  GitRunner,
+  discardPaths,
+  stagePaths,
+  unstagePaths
+} from '../src/core/git'
 import { createRepository, type SampleRepository } from './fixtures/repository'
 
 const runner = new GitRunner()
@@ -101,6 +107,42 @@ describe('discarding working-tree changes', () => {
 
     expect(repo.read('tracked.txt')).toBe('base\n')
     expect(await porcelain(repo)).toEqual([])
+  })
+})
+
+describe('deleting untracked files', () => {
+  it('deletes the given untracked files and leaves the tracked ones alone', async () => {
+    const repo = await committed()
+    repo.write('tracked.txt', 'changed\n')
+    repo.write('fresh.txt', 'new\n')
+    repo.write('a space.txt', 'space\n')
+
+    await deleteUntrackedPaths(runner, repo.path, ['fresh.txt', 'a space.txt'])
+
+    expect(existsSync(join(repo.path, 'fresh.txt'))).toBe(false)
+    expect(existsSync(join(repo.path, 'a space.txt'))).toBe(false)
+    expect(repo.read('tracked.txt')).toBe('changed\n')
+    expect(await porcelain(repo)).toEqual([' M tracked.txt'])
+  })
+
+  it('leaves a tracked path that a stale row still names', async () => {
+    const repo = await committed()
+    repo.write('tracked.txt', 'changed\n')
+
+    await deleteUntrackedPaths(runner, repo.path, ['tracked.txt'])
+
+    expect(repo.read('tracked.txt')).toBe('changed\n')
+    expect(await porcelain(repo)).toEqual([' M tracked.txt'])
+  })
+
+  it('does nothing for an empty list', async () => {
+    const repo = await committed()
+    repo.write('fresh.txt', 'new\n')
+
+    await deleteUntrackedPaths(runner, repo.path, [])
+
+    expect(repo.read('fresh.txt')).toBe('new\n')
+    expect(await porcelain(repo)).toEqual(['?? fresh.txt'])
   })
 })
 

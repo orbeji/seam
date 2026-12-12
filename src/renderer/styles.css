@@ -962,6 +962,27 @@ textarea {
   white-space: nowrap;
 }
 
+/* The linked worktree a repository tab is showing, under its name. */
+.repobar__tab-worktree {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 110px;
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repobar__tab--active .repobar__tab-worktree {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--text);
+}
+
 .repobar__tab-close {
   flex: none;
   display: inline-flex;
@@ -2393,6 +2414,15 @@ body.resize-drag * {
 
 .changes__context-action--discard:hover,
 .changes__context-action--discard:focus-visible {
+  background: color-mix(in srgb, var(--discard) 14%, transparent);
+}
+
+.changes__context-action--delete {
+  color: var(--discard);
+}
+
+.changes__context-action--delete:hover,
+.changes__context-action--delete:focus-visible {
   background: color-mix(in srgb, var(--discard) 14%, transparent);
 }
 

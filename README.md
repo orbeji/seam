@@ -136,11 +136,13 @@ The top bar groups the branch actions before the remote ones:
   any other branch it starts a new one. A feature is merged into develop; a
   release or hotfix is merged into master, tagged, merged back into develop and
   deleted.
-- **Worktrees** lists every worktree with its pending changes and opens one as
-  a tab. It creates a worktree on an existing branch, a new branch or a detached
-  HEAD, moves, locks, unlocks, repairs, prunes and removes them, and merges one
-  worktree's branch into another branch. Branches checked out in another
-  worktree are hidden from the branch menu.
+- **Worktrees** lists every worktree with its pending changes and moves the
+  repository's tab to one. It creates a worktree on an existing branch, a new
+  branch or a detached HEAD, moves, locks, unlocks, repairs, prunes and removes
+  them, and merges one worktree's branch into another branch. A repository keeps
+  a single tab: its worktrees are views of it rather than tabs of their own, and
+  the worktree list in the branch menu is how you move between them. Branches
+  checked out in another worktree are hidden from the branch menu.
 
 The GitFlow configuration lives in the repository's local Git config, so a
 terminal clone keeps working with it. If a finish stops on a conflict, the

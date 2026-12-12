@@ -251,6 +251,21 @@ export async function listWorktrees(runner: GitRunner, repo: string): Promise<Wo
 }
 
 /**
+ * The folder of the repository's main worktree. A linked worktree resolves to
+ * the same folder, which is what lets the interface group every worktree of a
+ * repository under one tab. Only `git worktree list` is read, without the
+ * pending changes of each worktree, so opening a folder stays cheap.
+ */
+export async function mainWorktreePath(runner: GitRunner, repo: string): Promise<string> {
+  const result = await runner.runOrThrow(['worktree', 'list', '--porcelain'], {
+    cwd: repo,
+    readOnly: true
+  })
+  const worktrees = parseWorktrees(result.stdout.toString('utf8'))
+  return worktrees.find((worktree) => worktree.main)?.path ?? repo
+}
+
+/**
  * Rejects a path or revision Git would read as an option. Both are passed as
  * positional arguments, so a leading dash would change the command instead.
  */

@@ -9,6 +9,8 @@ import {
   type OpenDialogOptions,
   type WebContents
 } from 'electron'
+import { stat } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import type {
   AddWorktreeRequest,
   CheckoutBranchRequest,
@@ -657,6 +659,34 @@ export function registerRepositoryHandlers(
     return { ok: true, value: null }
   })
 
+  ipcMain.handle(IPC_CHANNELS.openFolder, async (_event, folder: unknown) => {
+    // Only an existing absolute folder can be handed to the system file
+    // manager, so the bridge cannot turn into a launcher for arbitrary paths.
+    if (typeof folder !== 'string' || folder === '' || !isAbsolute(folder)) {
+      return { ok: false, code: 'unknown', message: 'Invalid folder path' }
+    }
+    try {
+      if (!(await stat(folder)).isDirectory()) {
+        return { ok: false, code: 'unknown', message: 'Not a folder' }
+      }
+    } catch {
+      return { ok: false, code: 'unknown', message: 'Folder not found' }
+    }
+    try {
+      const failure = await shell.openPath(folder)
+      if (failure !== '') {
+        return { ok: false, code: 'command-failed', message: failure }
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        code: 'command-failed',
+        message: error instanceof Error ? error.message : String(error)
+      }
+    }
+    return { ok: true, value: null }
+  })
+
   ipcMain.handle(IPC_CHANNELS.readRepositoryStatus, async (event, repo: unknown) => {
     const path = typeof repo === 'string' ? repo : ''
     const result = await service.snapshot(path)
@@ -697,6 +727,12 @@ export function registerRepositoryHandlers(
     const parsed = parseStagePaths(request)
     if (!parsed) return { ok: false, code: 'unknown', message: 'Invalid discard request' }
     return service.discard(parsed.repo, parsed.paths)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.deleteUntrackedFiles, (_event, request: unknown) => {
+    const parsed = parseStagePaths(request)
+    if (!parsed) return { ok: false, code: 'unknown', message: 'Invalid delete request' }
+    return service.deleteUntracked(parsed.repo, parsed.paths)
   })
 
   ipcMain.handle(IPC_CHANNELS.writeHunks, (_event, request: unknown) => {
@@ -999,6 +1035,13 @@ export function registerRepositoryHandlers(
       return { ok: false, code: 'unknown', message: 'Invalid worktree list request' }
     }
     return service.readWorktrees(repo)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.worktreeRoot, (_event, repo: unknown) => {
+    if (typeof repo !== 'string') {
+      return { ok: false, code: 'unknown', message: 'Invalid worktree root request' }
+    }
+    return service.readWorktreeRoot(repo)
   })
 
   ipcMain.handle(IPC_CHANNELS.addWorktree, (_event, request: unknown) => {

@@ -15,6 +15,8 @@ interface TopBarProps {
   readonly canRefresh: boolean
   /** Whether the open repository has a commit graph to show. */
   readonly canHistory: boolean
+  /** Whether the open repository's folder can be shown in the file manager. */
+  readonly canOpenFolder: boolean
   /** Whether the persistent history panel is currently shown. */
   readonly historyVisible: boolean
   /** Whether there is a branch that could be pushed. */
@@ -39,6 +41,8 @@ interface TopBarProps {
   readonly canGitFlow: boolean
   readonly onRefresh: () => void
   readonly onHistory: () => void
+  /** Opens the current repository's folder in the system file manager. */
+  readonly onOpenFolder: () => void
   readonly onPush: () => void
   readonly onFetch: () => void
   readonly onPull: () => void
@@ -243,6 +247,7 @@ export default function TopBar({
   branch,
   canRefresh,
   canHistory,
+  canOpenFolder,
   historyVisible,
   canPush,
   pushCount,
@@ -256,6 +261,7 @@ export default function TopBar({
   canGitFlow,
   onRefresh,
   onHistory,
+  onOpenFolder,
   onPush,
   onFetch,
   onPull,
@@ -924,6 +930,29 @@ export default function TopBar({
           <path d="M3 4.4v1.1c0 1.6 1.3 2.1 2.8 2.6M11 4.4v1.1c0 1.6-1.3 2.1-2.8 2.6" />
         </svg>
         {t('topbar.gitflow.label')}
+      </button>
+
+      <button
+        type="button"
+        className="icon-button"
+        data-testid="open-folder"
+        aria-label={t('topbar.openFolder')}
+        title={t('topbar.openFolder')}
+        disabled={!canOpenFolder}
+        onClick={onOpenFolder}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 14 14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M1.5 4.5v7h11v-6H7l-1-1z" />
+        </svg>
       </button>
 
       <button

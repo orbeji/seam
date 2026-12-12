@@ -90,6 +90,26 @@ export function discardPaths(
 }
 
 /**
+ * Deletes untracked paths from the working tree. Git's `clean` never touches a
+ * path the index knows, so a file staged between the list's read and this write
+ * survives instead of disappearing.
+ *
+ * `git clean` has no `--pathspec-from-file`, unlike the other writes here, so
+ * the paths travel as arguments. It only ever gets one row's path, which keeps
+ * the command line short on Windows.
+ */
+export function deleteUntrackedPaths(
+  runner: GitRunner,
+  repo: string,
+  paths: readonly string[]
+): Promise<GitRunResult> {
+  if (paths.length === 0) return Promise.resolve(nothing())
+  return runner.runOrThrow([LITERAL_PATHSPECS, 'clean', '-f', '--', ...paths], {
+    cwd: repo
+  })
+}
+
+/**
  * Removes the given paths from the index, leaving the working tree untouched.
  * A repository without a commit cannot resolve `HEAD`, so `restore --staged`
  * fails there; `rm --cached` takes the entries out of the index instead. Its

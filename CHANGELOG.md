@@ -4,6 +4,25 @@ All notable changes to Seam are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.11.0] - 2026-12-12
+
+### Added
+
+- The top bar has a button that opens the current repository's folder in the
+  system file manager. It follows the tab, so a worktree opens its own folder.
+- The secondary menu of an untracked file offers Delete file, which removes it
+  from the working tree. Git is told to touch untracked paths only, so a file
+  that has been staged in the meantime is left alone.
+
+### Changed
+
+- A repository keeps one tab for all its worktrees. Opening or creating a
+  worktree moves that tab to it instead of adding another repository tab, and
+  the worktree list in the branch menu is how you move between them. The tab
+  shows the worktree's folder beside the repository's name.
+
 ## [0.10.0] - 2026-12-04
 
 ### Added

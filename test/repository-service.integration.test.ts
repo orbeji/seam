@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -89,6 +89,22 @@ describe('RepositoryService.snapshot', () => {
     const runner = new GitRunner({ gitPath: 'seam-definitely-missing-git', globalArgs: [] })
     const result = await new RepositoryService(runner).snapshot(repo.path)
     expect(result).toMatchObject({ ok: false, code: 'git-not-found' })
+  })
+})
+
+describe('RepositoryService.deleteUntracked', () => {
+  it('deletes an untracked file and reports success', async () => {
+    const repo = await repository()
+    repo.write('keep.txt', 'base\n')
+    await repo.git(['add', '.'])
+    await repo.git(['commit', '-qm', 'base'])
+    repo.write('new.txt', 'untracked\n')
+
+    const result = await new RepositoryService().deleteUntracked(repo.path, ['new.txt'])
+
+    expect(result).toEqual({ ok: true, value: null })
+    expect(existsSync(join(repo.path, 'new.txt'))).toBe(false)
+    expect(existsSync(join(repo.path, 'keep.txt'))).toBe(true)
   })
 })
 

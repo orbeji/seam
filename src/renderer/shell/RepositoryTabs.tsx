@@ -4,12 +4,18 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { repositoryName } from './repository-name'
 import { reopenRepositories } from './reopen-list'
+import { sameFolder } from '../worktree/paths'
 
 interface RepositoryTabsProps {
   /** The repositories whose tabs are open, in the order they were opened. */
   readonly open: readonly string[]
   /** The repository whose tab is showing, or null when every tab is closed. */
   readonly active: string | null
+  /**
+   * The folder each open tab is showing. A tab belongs to the main worktree of
+   * a repository, and this is that folder or one of its linked worktrees.
+   */
+  readonly pathOf: (root: string) => string
   /** The repositories remembered across restarts, newest first. */
   readonly recent: readonly string[]
   /** The repositories whose tabs were closed during this session, newest first. */
@@ -37,6 +43,7 @@ interface RepositoryTabsProps {
 export default function RepositoryTabs({
   open,
   active,
+  pathOf,
   recent,
   closed,
   onActivate,
@@ -108,14 +115,18 @@ export default function RepositoryTabs({
       </div>
 
       <div className="repobar__tabs" role="tablist">
-        {open.map((repo) => {
-          const name = repositoryName(repo)
-          const selected = repo === active
+        {open.map((root) => {
+          const name = repositoryName(root)
+          // A tab shows the repository's main worktree or a linked one; the
+          // worktree's folder names it under the repository's name.
+          const shown = pathOf(root)
+          const worktree = sameFolder(shown, root) ? null : repositoryName(shown)
+          const selected = root === active
           const initial = (name.match(/[a-z0-9]/i)?.[0] ?? '•').toUpperCase()
           return (
             <div
               className={selected ? 'repobar__tab repobar__tab--active' : 'repobar__tab'}
-              key={repo}
+              key={root}
             >
               <button
                 type="button"
@@ -123,13 +134,18 @@ export default function RepositoryTabs({
                 aria-selected={selected}
                 className="repobar__tab-button"
                 data-testid="repo-tab"
-                title={repo}
-                onClick={() => onActivate(repo)}
+                title={shown}
+                onClick={() => onActivate(root)}
               >
                 <span className="repobar__tab-mark" aria-hidden="true">
                   {initial}
                 </span>
                 <span className="repobar__tab-name">{name}</span>
+                {worktree !== null && (
+                  <span className="repobar__tab-worktree" data-testid="repo-tab-worktree">
+                    {worktree}
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -137,7 +153,7 @@ export default function RepositoryTabs({
                 data-testid="repo-tab-close"
                 aria-label={t('repoTabs.close', { repo: name })}
                 title={t('repoTabs.close', { repo: name })}
-                onClick={() => onClose(repo)}
+                onClick={() => onClose(root)}
               >
                 <svg
                   width="10"

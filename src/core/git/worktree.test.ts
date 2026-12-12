@@ -9,6 +9,7 @@ import {
   addWorktree,
   listWorktrees,
   lockWorktree,
+  mainWorktreePath,
   moveWorktree,
   parseWorktrees,
   pruneWorktrees,
@@ -201,6 +202,35 @@ describe('listWorktrees', () => {
     } finally {
       await rm(common, { recursive: true, force: true })
     }
+  })
+})
+
+describe('mainWorktreePath', () => {
+  it('reads only the worktree list and returns its main folder', async () => {
+    const runner = fakeRunner()
+    const root = await mainWorktreePath(runner as never, '/repo/feature')
+
+    expect(runner.calls.map((call) => call.args)).toEqual([
+      ['worktree', 'list', '--porcelain']
+    ])
+    expect(runner.calls[0]?.options.readOnly).toBe(true)
+    expect(root).toBe('/repo')
+  })
+
+  it('falls back to the folder when Git prints no worktree', async () => {
+    const calls: FakeCall[] = []
+    const runner = {
+      async run(): Promise<GitRunResult> {
+        throw new Error('unused')
+      },
+      async runOrThrow(args: readonly string[], options: GitRunOptions): Promise<GitRunResult> {
+        calls.push({ args, options })
+        return result('')
+      }
+    }
+
+    expect(await mainWorktreePath(runner as never, '/repo')).toBe('/repo')
+    expect(calls.map((call) => call.args)).toEqual([['worktree', 'list', '--porcelain']])
   })
 })
 

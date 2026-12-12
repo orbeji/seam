@@ -352,9 +352,22 @@ export default function App() {
   const [gitGate, setGitGate] = useState<GitGate>({ state: 'checking' })
   const [recent, setRecent] = useState<string[]>([])
   // The repositories with an open tab, in the order they were opened, and the
-  // one whose tab is showing. Tabs stay open while another repository is used.
+  // one whose tab is showing. A tab belongs to the repository's main worktree,
+  // so every linked worktree is a view of that same tab rather than its own.
   const [openRepos, setOpenRepos] = useState<string[]>([])
   const [activeRepo, setActiveRepo] = useState<string | null>(null)
+  // The folder the active tab is showing: the main worktree or one of its
+  // linked ones. Every Git action runs in this folder.
+  const [activePath, setActivePath] = useState<string | null>(null)
+  // The worktree each open tab was last showing, so returning to a tab brings
+  // back the worktree that was in front instead of resetting to the main one.
+  const worktreeOfTab = useRef(new Map<string, string>())
+  // The main worktree of every folder opened, so a linked worktree resolves to
+  // the tab that holds it without asking Git again.
+  const rootOfPath = useRef(new Map<string, string>())
+  // Identifies the folder open in flight, so a slow read for a worktree the
+  // user has already left cannot take over the window.
+  const openRequest = useRef(0)
   // The tabs closed during this session, newest first, offered by the reopen
   // arrow beside the plus.
   const [closedRepos, setClosedRepos] = useState<string[]>([])
@@ -675,25 +688,48 @@ export default function App() {
     }
   }, [])
 
+  /**
+   * The main worktree of a folder, which names the tab it belongs to. Git is
+   * asked once per folder; a worktree reached through an already open
+   * repository reuses the answer.
+   */
+  const resolveRoot = useCallback(async (path: string): Promise<string> => {
+    const known = rootOfPath.current.get(path)
+    if (known !== undefined) return known
+    const result = await window.seam.worktreeRoot(path)
+    const root = result.ok ? result.value : path
+    rootOfPath.current.set(path, root)
+    if (!rootOfPath.current.has(root)) rootOfPath.current.set(root, root)
+    return root
+  }, [])
+
   const open = useCallback(
-    async (repo: string) => {
+    async (path: string) => {
+      const request = openRequest.current + 1
+      openRequest.current = request
+      const root = await resolveRoot(path)
+      if (request !== openRequest.current) return
+
       resetRepositoryState()
-      // Opening a repository from the reopen list or from disk gives it a tab;
-      // switching to a tab that is already open keeps the strip as it was.
-      setActiveRepo(repo)
-      setOpenRepos((current) => (current.includes(repo) ? current : [...current, repo]))
-      setClosedRepos((current) => current.filter((entry) => entry !== repo))
+      // Opening a folder gives its repository a tab, or switches to the tab the
+      // repository already has. A linked worktree never gets a tab of its own:
+      // it becomes the view of the tab of its main worktree.
+      setActiveRepo(root)
+      setActivePath(path)
+      worktreeOfTab.current.set(root, path)
+      setOpenRepos((current) => (current.includes(root) ? current : [...current, root]))
+      setClosedRepos((current) => current.filter((entry) => entry !== root))
       // Switching tabs counts as opening the repository again, so the reopen
       // menu keeps them in the order they were last opened rather than the
       // order they happened to be picked from disk.
-      void window.seam.rememberRecentRepository(repo).then(setRecent)
+      void window.seam.rememberRecentRepository(root).then(setRecent)
 
-      // A tab that has been read before comes back exactly as it was left: the
-      // lists, the graph and the open file are on screen before Git runs again.
-      // Only a repository read for the first time shows the loading skeleton.
-      // The read below and the silent fetch then replace this state when they
+      // A worktree that has been read before comes back exactly as it was left:
+      // the lists, the graph and the open file are on screen before Git runs
+      // again. Only one read for the first time shows the loading skeleton. The
+      // read below and the silent fetch then replace this state when they
       // finish, without ever flashing a spinner over the cached one.
-      const cached = repositoryCache.current.recall(repo)
+      const cached = repositoryCache.current.recall(path)
       if (cached === undefined) {
         setView({ state: 'loading' })
       } else {
@@ -708,52 +744,76 @@ export default function App() {
         setCommitMessage(cached.commitMessage)
       }
 
-      const request = statusRequest.current + 1
-      statusRequest.current = request
-      const result = await readStatus(repo)
-      if (request !== statusRequest.current) return
+      const statusId = statusRequest.current + 1
+      statusRequest.current = statusId
+      const result = await readStatus(path)
+      if (statusId !== statusRequest.current) return
       if (result.ok) {
         operationRef.current = result.value.operation
         setView({ state: 'ready', snapshot: result.value })
       } else if (cached === undefined || result.code === 'not-a-repository') {
-        // A transient failure of a tab that already had a screen is left for
-        // the next refresh to fix, the same way a silent refresh ignores it. A
-        // folder that is no longer a repository is different: the cached
+        // A transient failure of a worktree that already had a screen is left
+        // for the next refresh to fix, the same way a silent refresh ignores
+        // it. A folder that is no longer a repository is different: the cached
         // screen would be a lie, so the error replaces it for good.
         operationRef.current = null
-        if (cached !== undefined) repositoryCache.current.forget(repo)
+        if (cached !== undefined) repositoryCache.current.forget(path)
         setView({ state: 'error', code: result.code, message: result.message })
       }
     },
-    [resetRepositoryState, readStatus]
+    [resetRepositoryState, readStatus, resolveRoot]
   )
 
   /** Closes a tab, moving to a neighbour and keeping the repository reopenable. */
   const closeRepo = useCallback(
-    (repo: string) => {
-      const index = openRepos.indexOf(repo)
-      const remaining = openRepos.filter((entry) => entry !== repo)
+    (root: string) => {
+      const index = openRepos.indexOf(root)
+      const remaining = openRepos.filter((entry) => entry !== root)
+      const shown = worktreeOfTab.current.get(root) ?? root
       setOpenRepos(remaining)
-      setClosedRepos((current) => [repo, ...current.filter((entry) => entry !== repo)])
+      setClosedRepos((current) => [root, ...current.filter((entry) => entry !== root)])
+      worktreeOfTab.current.delete(root)
       // A closed tab starts from scratch when it is reopened, so a repository
       // changed from a terminal is not shown from a stale cache.
-      repositoryCache.current.forget(repo)
-      if (repo !== activeRepo) return
+      repositoryCache.current.forget(shown)
+      repositoryCache.current.forget(root)
+      if (root !== activeRepo) return
 
       const neighbour = remaining[index] ?? remaining[index - 1] ?? null
       if (neighbour !== null) {
-        void open(neighbour)
+        void open(worktreeOfTab.current.get(neighbour) ?? neighbour)
         return
       }
+      openRequest.current += 1
       statusRequest.current += 1
       resetRepositoryState()
       setActiveRepo(null)
+      setActivePath(null)
       setView({ state: 'idle' })
     },
     [openRepos, activeRepo, open, resetRepositoryState]
   )
 
-  const currentRepo = activeRepo
+  /**
+   * Forgets a worktree's folder after Git removed it: its cached screen goes,
+   * and every tab that had it in front falls back to its main worktree.
+   */
+  const forgetWorktreePath = useCallback((path: string) => {
+    rootOfPath.current.delete(path)
+    repositoryCache.current.forget(path)
+    for (const [root, shown] of worktreeOfTab.current) {
+      if (sameFolder(shown, path)) worktreeOfTab.current.set(root, root)
+    }
+  }, [])
+
+  const currentRepo = activePath
+  // Hands the repository's folder to the system file manager. A failure is
+  // shown in the same toast as the other system actions.
+  const openRepositoryFolder = useCallback(async () => {
+    if (currentRepo === null) return
+    const result = await window.seam.openFolder(currentRepo)
+    if (!result.ok) showSyncNotice('error', result.message)
+  }, [currentRepo, showSyncNotice])
   // The repository whose snapshot is showing, which is when a silent fetch is
   // worth running; a path that failed to open never gets one.
   const readyRepo = view.state === 'ready' ? view.snapshot.repo : null
@@ -869,12 +929,12 @@ export default function App() {
     }
   }, [readStatus])
 
-  // Keeps each tab's last screen after every render, so the cache always holds
-  // exactly what the user was looking at when they moved away.
+  // Keeps each worktree's last screen after every render, so the cache always
+  // holds exactly what the user was looking at when they moved away.
   useEffect(() => {
-    if (activeRepo === null || view.state !== 'ready') return
-    if (view.snapshot.repo !== activeRepo) return
-    repositoryCache.current.remember(activeRepo, {
+    if (activePath === null || view.state !== 'ready') return
+    if (view.snapshot.repo !== activePath) return
+    repositoryCache.current.remember(activePath, {
       snapshot: view.snapshot,
       history: historyView?.state === 'ready' ? historyView : null,
       historyExpanded,
@@ -885,7 +945,7 @@ export default function App() {
       commitMessage: amend ? '' : commitMessage
     })
   }, [
-    activeRepo,
+    activePath,
     view,
     historyView,
     historyExpanded,
@@ -1107,6 +1167,15 @@ export default function App() {
     try {
       const result = await window.seam.listWorktrees(repo)
       if (result.ok) {
+        // Every path in the list belongs to the same tab, so a worktree opened
+        // from anywhere resolves to its repository without another Git read.
+        const main = result.value.worktrees.find((worktree) => worktree.main)
+        if (main !== undefined) {
+          rootOfPath.current.set(main.path, main.path)
+          for (const worktree of result.value.worktrees) {
+            rootOfPath.current.set(worktree.path, main.path)
+          }
+        }
         setWorktrees(result.value.worktrees)
         return result.value.worktrees
       }
@@ -1210,6 +1279,7 @@ export default function App() {
           setWorktreeError(result.message)
           return false
         }
+        forgetWorktreePath(path)
         await Promise.all([loadWorktrees(), loadBranches()])
         showSyncNotice('ok', t('worktree.removed', { path }))
         return true
@@ -1217,7 +1287,7 @@ export default function App() {
         setWorktreeBusy(false)
       }
     },
-    [loadWorktrees, loadBranches, showSyncNotice, t, worktrees]
+    [loadWorktrees, loadBranches, showSyncNotice, t, worktrees, forgetWorktreePath]
   )
 
   /** Drops the records of worktrees whose folders no longer exist. */
@@ -1269,16 +1339,20 @@ export default function App() {
         // Deleting the source is only safe once the merge finished cleanly; a
         // conflict still needs the commits the worktree is holding.
         let removalError: string | null = null
+        const removedActive = sameFolder(repo, path)
         if (removeAfter && outcome.ok) {
           const removal = await window.seam.removeWorktree({ repo, path, force: false })
-          if (removal.ok) closeRepo(path)
+          if (removal.ok) forgetWorktreePath(path)
           else removalError = removal.message
         }
 
         // Both popups close and the tab moves to the branch that received the
-        // merge (the temporary worktree when it still holds conflicts).
+        // merge (the temporary worktree when it still holds conflicts). If the
+        // removed worktree was the one in front, the tab falls back to the main
+        // one instead of showing a folder that no longer exists.
         setWorktreeOpen(false)
         if (worktreePath !== null) await open(worktreePath)
+        else if (removedActive) await open(activeRepo ?? repo)
         await loadWorktrees()
         if (worktreePath === null && outcome.ok) {
           await Promise.all([refresh(), loadBranches(), loadHistory()])
@@ -1303,7 +1377,17 @@ export default function App() {
         setWorktreeBusy(false)
       }
     },
-    [closeRepo, loadBranches, loadHistory, loadWorktrees, open, refresh, showSyncNotice, t]
+    [
+      activeRepo,
+      forgetWorktreePath,
+      loadBranches,
+      loadHistory,
+      loadWorktrees,
+      open,
+      refresh,
+      showSyncNotice,
+      t
+    ]
   )
 
   /** Opens the merge dialog and reads the branches it can merge in. */
@@ -2389,6 +2473,27 @@ export default function App() {
     [refresh]
   )
 
+  // Deletes the untracked rows that asked for it from disk. Nothing can restore
+  // them afterwards, so the viewer closes too, as it would over a missing file.
+  const deleteUntrackedFiles = useCallback(
+    async (paths: readonly string[]) => {
+      const repo = repoRef.current
+      if (repo === null) return
+
+      const result = await window.seam.deleteUntrackedFiles({ repo, paths })
+      if (result.ok) {
+        setWriteError(null)
+        setSelected((current) =>
+          current !== null && paths.includes(current.path) ? null : current
+        )
+        await refresh()
+      } else {
+        setWriteError({ code: result.code, message: result.message })
+      }
+    },
+    [refresh]
+  )
+
   // The box is stored as it is typed, one draft per repository. An empty
   // message clears the repository's draft in the main process. While Amend is
   // checked the box holds the previous message, which is not this repository's
@@ -2670,6 +2775,7 @@ export default function App() {
       <RepositoryTabs
         open={openRepos}
         active={activeRepo}
+        pathOf={(root) => worktreeOfTab.current.get(root) ?? root}
         recent={recent}
         closed={closedRepos}
         onActivate={(repo) => {
@@ -2689,6 +2795,7 @@ export default function App() {
         branch={branchLabel}
         canRefresh={currentRepo !== null}
         canHistory={currentRepo !== null}
+        canOpenFolder={currentRepo !== null}
         canPush={currentRepo !== null && operation === null}
         pushCount={pushCount}
         pullCount={pullCount}
@@ -2707,6 +2814,7 @@ export default function App() {
         onGitFlow={() => void openGitFlow()}
         onRefresh={() => void refresh()}
         onHistory={toggleHistory}
+        onOpenFolder={() => void openRepositoryFolder()}
         historyVisible={historyVisible}
         onPush={() => void openPush()}
         onSettings={() => setSettingsOpen(true)}
@@ -3175,6 +3283,7 @@ export default function App() {
               onStage={(paths) => void writeStaging(paths, false)}
               onUnstage={(paths) => void writeStaging(paths, true)}
               onDiscard={(paths) => void discardFiles(paths)}
+              onDelete={(paths) => void deleteUntrackedFiles(paths)}
               onResolve={() => void openConflicts()}
               onAbort={() => void openConflicts('abort')}
               layout={changesLayout}

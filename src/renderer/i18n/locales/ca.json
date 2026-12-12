@@ -5,6 +5,7 @@
   },
   "topbar": {
     "refresh": "Actualitzar estat",
+    "openFolder": "Obrir el repositori al gestor de fitxers",
     "history": {
       "label": "Historial",
       "title": "Mostra el graf de commits",
@@ -188,7 +189,8 @@
     },
     "menu": {
       "label": "Accions del fitxer",
-      "discardAll": "Descartar tots els canvis"
+      "discardAll": "Descartar tots els canvis",
+      "delete": "Elimina el fitxer"
     },
     "tree": {
       "show": "Mostra l'arbre de carpetes",
@@ -677,10 +679,10 @@
   },
   "worktree": {
     "title": "Worktrees",
-    "explain": "Cada worktree és una carpeta independent amb la seva pròpia branca. Obre'n un per preparar canvis, fer commit, push i qualsevol altra operació de Git.",
+    "explain": "Cada worktree és una carpeta independent amb la seva pròpia branca. Mou-te entre ells a la pestanya del repositori per preparar canvis, fer commit, push i qualsevol altra operació de Git.",
     "new": "Worktree nou",
     "createTitle": "Worktree nou",
-    "createExplain": "Tria la carpeta i la branca que farà servir el worktree nou. En crear-lo s'obrirà a la seva pròpia pestanya.",
+    "createExplain": "Tria la carpeta i la branca que farà servir el worktree nou. En crear-lo, la pestanya del repositori canviarà a ell.",
     "path": "Carpeta",
     "pathPlaceholder": "el-meu-canvi",
     "browse": "Tria",
@@ -698,7 +700,7 @@
     "loading": "Llegint els worktrees…",
     "none": "No hi ha worktrees.",
     "main": "principal",
-    "current": "pestanya actual",
+    "current": "mostrat",
     "detached": "HEAD separat",
     "locked": "bloquejat",
     "prunable": "eliminable",
@@ -714,9 +716,9 @@
     },
     "moreFiles": "… i {{count}} més",
     "open": "Obre",
-    "opened": "Obre",
-    "openHint": "Obre aquest worktree en una pestanya per preparar, confirmar i pujar els seus canvis.",
-    "alreadyOpen": "Aquest worktree ja és la pestanya oberta.",
+    "opened": "Mostrant",
+    "openHint": "Mostra aquest worktree a la pestanya del repositori per preparar, confirmar i pujar-ne els canvis.",
+    "alreadyOpen": "Aquest worktree ja s'està mostrant.",
     "prune": "Neteja",
     "pruneHint": "Elimina els registres de worktrees les carpetes dels quals ja no existeixen.",
     "remove": "Elimina",

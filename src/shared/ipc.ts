@@ -38,7 +38,7 @@ import type {
  * interface. Bump it whenever a message shape changes so the three layers can
  * detect a mismatch instead of failing silently.
  */
-export const IPC_CONTRACT_VERSION = 37
+export const IPC_CONTRACT_VERSION = 40
 
 /** Channel names shared by the main process and the preload bridge. */
 export const IPC_CHANNELS = {
@@ -62,12 +62,16 @@ export const IPC_CHANNELS = {
   readGitStatus: 'app:git-status',
   /** Opens one of the few documentation pages the help screens link to. */
   openExternal: 'app:open-external',
+  /** Opens a repository's folder in the system file manager. */
+  openFolder: 'app:open-folder',
   /** Sent from main to the interface when Git changed a repository on disk. */
   repositoryChanged: 'repo:changed',
   stageFiles: 'repo:stage',
   unstageFiles: 'repo:unstage',
   /** Restores paths in the working tree from the index, discarding their changes. */
   discardFiles: 'repo:discard',
+  /** Deletes untracked paths from the working tree. */
+  deleteUntrackedFiles: 'repo:delete-untracked',
   readCommitDraft: 'commit:draft:read',
   writeCommitDraft: 'commit:draft:write',
   createCommit: 'commit:create',
@@ -135,6 +139,8 @@ export const IPC_CHANNELS = {
   pullUpstream: 'sync:pull',
   /** Lists every worktree Git registered for a repository, with its changes. */
   listWorktrees: 'worktree:list',
+  /** Reads the folder of a repository's main worktree. */
+  worktreeRoot: 'worktree:root',
   /** Creates a worktree, on an existing branch, a new one or a detached HEAD. */
   addWorktree: 'worktree:add',
   /** Removes a worktree, forcing it when the caller confirmed. */
@@ -745,6 +751,8 @@ export interface SeamApi {
   readGitStatus(): Promise<IpcResult<GitStatus>>
   /** Opens one of the documentation pages the help screens link to; never throws. */
   openExternal(url: string): Promise<IpcResult<null>>
+  /** Opens a repository's folder in the system file manager; never throws. */
+  openFolder(path: string): Promise<IpcResult<null>>
   /** Reads a repository's status; never throws, returns an error result instead. */
   readRepositoryStatus(repo: string): Promise<IpcResult<RepositorySnapshot>>
   /** Reads two versions of a file for the diff viewer; never throws. */
@@ -763,6 +771,11 @@ export interface SeamApi {
    * changes away and leaving the index alone; never throws.
    */
   discardFiles(request: StagePathsRequest): Promise<IpcResult<null>>
+  /**
+   * Deletes untracked paths from the working tree, leaving everything the index
+   * knows untouched; never throws.
+   */
+  deleteUntrackedFiles(request: StagePathsRequest): Promise<IpcResult<null>>
   /**
    * Prepares the given hunks of a file or removes them, rebuilding the index's
    * text; never throws. It is how a single hunk is staged from the viewer.
@@ -913,6 +926,11 @@ export interface SeamApi {
    * each one has pending; never throws.
    */
   listWorktrees(repo: string): Promise<IpcResult<WorktreeList>>
+  /**
+   * Reads the folder of the repository's main worktree, which is the same for
+   * every linked worktree; never throws.
+   */
+  worktreeRoot(repo: string): Promise<IpcResult<string>>
   /** Creates a worktree on an existing branch, a new one or a detached HEAD; never throws. */
   addWorktree(request: AddWorktreeRequest): Promise<IpcResult<null>>
   /** Removes a worktree, forcing it when the caller confirmed; never throws. */

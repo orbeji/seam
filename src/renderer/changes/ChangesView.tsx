@@ -24,6 +24,14 @@ export type StageAction = (paths: readonly string[]) => void
 /** Whether a list stages its files, unstages them, or offers no action. */
 type SectionAction = 'stage' | 'unstage' | null
 
+/** One entry in a file row's secondary menu. */
+interface RowMenuAction {
+  testId: string
+  labelKey: string
+  tone: 'discard' | 'delete'
+  run: StageAction
+}
+
 interface SectionProps {
   testId: string
   titleKey: string
@@ -40,6 +48,8 @@ interface SectionProps {
   selectedTo: FileVersionSource | null
   /** Throws away a row's working-tree changes. Only the unstaged list sets it. */
   onDiscard?: StageAction
+  /** Deletes an untracked row's file from disk. Only the untracked list sets it. */
+  onDelete?: StageAction
   /** Whether the rows are a flat list or a folder tree. */
   layout: ChangesLayout
 }
@@ -198,16 +208,36 @@ function Section({
   selectedFrom,
   selectedTo,
   onDiscard,
+  onDelete,
   layout
 }: SectionProps) {
   const { t } = useTranslation()
   const [collapsed, setCollapsed] = useState(false)
   // The row whose context menu is open, and where it sits on screen. Only the
-  // unstaged list has one for now.
+  // unstaged and untracked lists have one for now.
   const [menu, setMenu] = useState<{ entry: StatusEntry; x: number; y: number } | null>(null)
   const labelKey = action === 'stage' ? 'changes.actions.stage' : 'changes.actions.unstage'
   const allKey = action === 'stage' ? 'changes.actions.stageAll' : 'changes.actions.unstageAll'
   const titleId = `${testId}-title`
+
+  const menuActions: RowMenuAction[] = []
+  if (onDiscard !== undefined) {
+    menuActions.push({
+      testId: 'file-discard',
+      labelKey: 'changes.menu.discardAll',
+      tone: 'discard',
+      run: onDiscard
+    })
+  }
+  if (onDelete !== undefined) {
+    menuActions.push({
+      testId: 'file-delete',
+      labelKey: 'changes.menu.delete',
+      tone: 'delete',
+      run: onDelete
+    })
+  }
+  const hasMenu = menuActions.length > 0
 
   // A click outside, Escape, a scroll or the window losing focus closes the
   // menu, so it never lingers over another file.
@@ -259,7 +289,7 @@ function Section({
   const openMenu = (entry: StatusEntry, x: number, y: number): void => {
     // The panel must fit on screen even when the pointer is at its edge.
     const width = 220
-    const height = 44
+    const height = menuActions.length * 34 + 12
     const margin = 8
     setMenu({
       entry,
@@ -284,8 +314,8 @@ function Section({
       <li
         className={`changes__item${isSelected ? ' changes__item--selected' : ''}`}
         key={view.key}
-        onContextMenu={onDiscard === undefined ? undefined : (event) => openRowMenu(event, entry)}
-        onMouseDown={onDiscard === undefined ? undefined : (event) => openRowMenu(event, entry)}
+        onContextMenu={hasMenu ? (event) => openRowMenu(event, entry) : undefined}
+        onMouseDown={hasMenu ? (event) => openRowMenu(event, entry) : undefined}
       >
         <button
           type="button"
@@ -296,7 +326,7 @@ function Section({
           onClick={() => onOpen(entry.path, from, to)}
           onKeyDown={(event) => {
             if (
-              onDiscard === undefined ||
+              !hasMenu ||
               (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))
             ) {
               return
@@ -366,7 +396,7 @@ function Section({
           <ul className="changes__list">{entries.map(renderFile)}</ul>
         ))}
 
-      {menu !== null && onDiscard !== undefined && (
+      {menu !== null && hasMenu && (
         <div
           className="changes__context-menu"
           role="menu"
@@ -375,18 +405,21 @@ function Section({
           style={{ left: menu.x, top: menu.y }}
           onContextMenu={(event) => event.preventDefault()}
         >
-          <button
-            type="button"
-            role="menuitem"
-            className="changes__context-action changes__context-action--discard"
-            data-testid="file-discard"
-            onClick={() => {
-              onDiscard([menu.entry.path])
-              setMenu(null)
-            }}
-          >
-            {t('changes.menu.discardAll')}
-          </button>
+          {menuActions.map((item) => (
+            <button
+              key={item.testId}
+              type="button"
+              role="menuitem"
+              className={`changes__context-action changes__context-action--${item.tone}`}
+              data-testid={item.testId}
+              onClick={() => {
+                item.run([menu.entry.path])
+                setMenu(null)
+              }}
+            >
+              {t(item.labelKey)}
+            </button>
+          ))}
         </div>
       )}
     </section>
@@ -518,6 +551,7 @@ export default function ChangesView({
   onStage,
   onUnstage,
   onDiscard,
+  onDelete,
   onResolve,
   onAbort,
   layout
@@ -531,6 +565,7 @@ export default function ChangesView({
   onStage: StageAction
   onUnstage: StageAction
   onDiscard: StageAction
+  onDelete: StageAction
   onResolve: () => void
   onAbort: () => void
   /** Whether the rows are flat or grouped by folder. */
@@ -576,6 +611,7 @@ export default function ChangesView({
         onOpen={onOpen}
         action="stage"
         onAction={onStage}
+        onDelete={onDelete}
         selectedPath={selectedPath}
         selectedFrom={selectedFrom}
         selectedTo={selectedTo}

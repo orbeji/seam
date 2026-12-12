@@ -9,6 +9,7 @@ import {
   GitRunner,
   listWorktrees,
   lockWorktree,
+  mainWorktreePath,
   mergeWorktree,
   moveWorktree,
   pruneWorktrees,
@@ -78,6 +79,21 @@ describe('worktree operations', () => {
     writeFileSync(join(linked, 'file.txt'), 'changed in the worktree\n')
     const summary = summarizeChanges(await readStatus(runner, linked))
     expect(summary.unstaged.map((entry) => entry.path)).toEqual(['file.txt'])
+  })
+
+  it('resolves a linked worktree to the main one', async () => {
+    const repo = await repository()
+    const linked = join(folder(), 'feature')
+    await addWorktree(runner, repo.path, {
+      path: linked,
+      branch: 'feature/x',
+      newBranch: true,
+      startPoint: null,
+      detach: false
+    })
+
+    expect(canonical(await mainWorktreePath(runner, linked))).toBe(canonical(repo.path))
+    expect(canonical(await mainWorktreePath(runner, repo.path))).toBe(canonical(repo.path))
   })
 
   it('locks and unlocks a worktree', async () => {

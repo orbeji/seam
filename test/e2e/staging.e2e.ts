@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core'
@@ -98,5 +98,26 @@ describe('staging from the lists', () => {
     // The section button works on every staged row at once.
     await page.locator('[data-testid=staged-action]').click()
     await waitFor(async () => (await count('staged')) === 0, 'the staged list to empty')
+  })
+
+  it('deletes an untracked file from its row context menu', async () => {
+    // The earlier tests consumed the fixture's untracked file, so add one and
+    // let the watcher bring it into the list before acting on it.
+    writeFileSync(join(samples.mixed, 'delete-me.txt'), 'delete me\n')
+    const row = page.locator('[data-testid=untracked] [data-testid=entry]', {
+      hasText: 'delete-me.txt'
+    })
+    await waitFor(async () => (await row.count()) === 1, 'the new untracked file to appear')
+
+    await row.click({ button: 'right' })
+    await page.waitForSelector('[data-testid=file-menu]')
+    await page.locator('[data-testid=file-delete]').click()
+
+    await waitFor(
+      async () => !existsSync(join(samples.mixed, 'delete-me.txt')),
+      'the file to leave the working tree'
+    )
+    await waitFor(async () => (await row.count()) === 0, 'the deleted row to leave the list')
+    expect(await page.locator('[data-testid=file-menu]').count()).toBe(0)
   })
 })
